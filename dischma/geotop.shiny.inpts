@@ -1,0 +1,41 @@
+! TEMPLATE Multi Wpath GEOTOP Shiny Viz - Sensitivity Analysis
+
+
+
+
+GEOtopShinyAppRepo="https://github.com/ecor/geotopshiny"
+GEOtopShinyAppSrc="https://github.com/ecor/geotopshiny/tree/main/geotopshiny01"
+
+
+
+GEOtopTrainWorkingPath="/mnt/e1/local/simulations/eurac_2025_c02/dischma/3d/train_0001/run"
+GEOtopWorkingPath=H38
+!!MaxGEOtopWorkingPaths=40
+!!MaxVGEOtopWorkingPaths=N09,N05,N03,L09
+!!MaxVGEOtopWorkingPaths=L09,L10,L11,L12,S11,L30,L31
+!!MaxVGEOtopWorkingPaths=L11,L12,S11,L30,L31,L32,L33,L34,L35,S32,S33,D30,D31,D32,D33,D34,C35,B35,K35,J35
+!!MaxVGEOtopWorkingPaths=L35,C35,K35,J35,J36,J37,H36,H37,H38
+MaxVGEOtopWorkingPaths=K35,J35,J36,J37,H36,H37,H38,H39,L11,L30,L35
+TimeZone="Etc/GMT-1" 
+
+!! see possible basemap names on https://leaflet-extras.github.io/leaflet-providers/preview/
+BaseMaps=SwissFederalGeoportal.NationalMapColor,SwissFederalGeoportal.SWISSIMAGE,SwissFederalGeoportal.NationalMapGrey,OpenTopoMap,Esri.WorldImagery,BasemapAT.terrain,BasemapAT.surface
+
+! meteo/check point suffixes
+MeteoAndControlPointsSuffixes=Code,Name,Elevation
+! suggestion for suffixes in cae of GEOtop simulation applied to an area/basin in South Thyrol (I)
+MeteoAndControlPointsSuffixesForBZ=Code,Name_DE,Name_IT,Elevation 
+IsBZ=0
+
+PointVariableDefault=snow_depth.mm.,snow_water_equivalent.mm.
+DischargeVariableDefault=Qtot.m3.s.,Qoutbottom.m3.s.
+
+####  "Qoutlandsup.m3.s." "Qoutlandsub.m3.s." "Qoutbottom.m3.s." 
+##CoverageVariableDefaultvariable_default <- "Total_Soil_Water_pressure" ####"SnowDepthMapFile" ##"Total_Soil_Water_pressure"## replaced for LWF exemples
+ScalarParameter=SnowCorrFactor,RainCorrFactor, DewTempOrNormTemp,ThresTempRain,ThresTempSnow,SnowEmissiv,IrriducibleWatSatSnow,MaxSnowPorosity,DrySnowDefRate,SnowDensityCutoff,WetSnowDefRate,SnowViscosity,AlphaSnow,FreshSnowReflVis,FreshSnowReflNIR, AlbExtParSnow,SnowRoughness,SnowAgingCoeffVis,SnowAgingCoeffNIR
+  
+  
+! Maximum and minimum psi   
+MaxPsi=1000
+MinPsi=-5000
+DeltaPsi=200
