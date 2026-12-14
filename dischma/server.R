@@ -86,7 +86,7 @@ function(input, output, session) {
     legend_name <- "addLegend"
     args_legend <- variables[[input$variable]][[legend_name]]
     ###str(args_legend)
-    vargs_legend <<- args_legend
+   
     if (is.null(args_legend$colors) & is.null(args_legend$pal)) {
       args_legend$values <-  values(outvar)
       args_legend$pal <- colorNumeric("OrRd",args_legend$values)
@@ -112,14 +112,14 @@ function(input, output, session) {
     }  
     print("HERE!4533@#")
     print(2)
-    args_legend <<- args_legend
+    ## mod args_legend <-- args_legend
    ##outleaf <- outleaf %>% do.call(what=addLegend,args=args_legend)
     outleaf <-  do.call(what="addLegend",args=args_legend)
-    print("HERE!33@#")
-    print(input$meteo)
+   ## print("HERE!33@#")
+   ##  print(input$meteo)
     if (input$meteo) {
       
-  ###    meteov <<- meteo
+ 
       outleaf <- outleaf %>% addMarkers(data=meteo,layerId=paste0("meteo_",meteo$MeteoStationCode),icon=icons("icons/meteorology.png",iconWidth=30)) 
     }  else for (itm in paste0("meteo_",meteo$MeteoStationCode)) {
       print(itm)
@@ -131,7 +131,7 @@ function(input, output, session) {
     print(input$checkpoints)
     if (input$checkpoints) {
      
-      ###    meteov <<- meteo
+     
       outleaf <- outleaf %>% addMarkers(data=checkpoints,layerId=sprintf("check%03d",checkpoints$ID),icon=icons("icons/line-chart.png",iconWidth=30)) 
     } else for (itm in sprintf("check%03d",checkpoints$ID)) {
       print(itm)
@@ -412,9 +412,7 @@ function(input, output, session) {
                                                     level=level,tz=tz,ContinuousRecovery = maxcrec,start=rrchkp[1],end=rrchkp[2])
     ###DischargeObservationFile
     
-    ##checkpoint_data_all0 <<- checkpoint_data_all
-    ##obspoint_data0 <<- obspoint_data
-    print("here is merged!")
+    
     ### ### add observation time series .... 
     
     if (input$obs_flags_ckps) {
@@ -427,7 +425,8 @@ function(input, output, session) {
       
       sim_ts_data <- checkpoint_data_all
     }
-    sim_ts_data <<- sim_ts_data
+    print("here is merged!")
+    sim_ts_data <- sim_ts_data
     ####
     if((length(input$obspoints_variables)>0) & (length(input$checkpoints_variables)>0)) {
       
@@ -435,19 +434,19 @@ function(input, output, session) {
       var_sim <- input$checkpoints_variables[1] 
       var_sims <- var_sim |> str_subset(string=names(sim_ts_data))
       
-      gof_ts_data <<- sim_ts_data[,c(var_obs,var_sims)]
+      gof_ts_data <- sim_ts_data[,c(var_obs,var_sims)]
       
-      gof_ts_data_df <<- gof_ts_data |> as.data.frame()
+      gof_ts_data_df <- gof_ts_data |> as.data.frame() # modd
       
       ##
       gofl <- list()
       for (itgof in names(gof_ts_data_df)) {
         
-      ugof  <<- gof(obs=gof_ts_data[,1],sim=gof_ts_data[,itgof])
+      ugof  <- gof(obs=gof_ts_data[,1],sim=gof_ts_data[,itgof])
       gofl[[itgof]] <- ugof
         
       }
-      gofd <<- as.data.frame(gofl) |> t() |> as.data.frame()
+      gofd <- as.data.frame(gofl) |> t() |> as.data.frame()
       
       # rownames(gofd)
       # [1] "ME"      "MAE"     "MSE"     "RMSE"    "ubRMSE"  "NRMSE %" "PBIAS %"
@@ -458,7 +457,7 @@ function(input, output, session) {
       # > 
       gofind <- c("MAE","MSE","RMSE","KGE","PBIAS %")
       
-      gofd <<- gofd[,names(gofd) %in% gofind] ## EC 20251231
+      gofd <- gofd[,names(gofd) %in% gofind] ## EC 20251231
       ##lapply(obs=1:10,X=list(a=1:10,b=7+1:10),FUN=gof)
       ## prova 20251205
       
@@ -681,8 +680,7 @@ discharge_plot <- reactive({
                                                   tz=tz,ContinuousRecovery = maxcrec,start=rrchkp[1],end=rrchkp[2])
   
   obsdischarge_data <- obsdischarge_data[,input$obsdischarge_variables,drop=FALSE]
-  ##checkpoint_data_all0 <<- checkpoint_data_all
-  ###obspoint_data0 <<- obspoint_data
+
   print("here is merged!")
   ### ### add observation time series .... 
   
@@ -696,13 +694,12 @@ discharge_plot <- reactive({
     
     discharge_data_all1 <- discharge_data_all
   }
-  #sim_ts_data <<- sim_ts_data
+  
   ####
-  discharge_data_all2 <<- discharge_data_all1
-  print(names(discharge_data_all2))
+  
   print(names(discharge_data_all))
   #####
-  
+  print("discharga is merged")
   
   
 
@@ -741,7 +738,7 @@ map_click <- reactive ({
   print(event)
   id <- event$id
   rr <- outvar[[input_layer]]
-  #event0 <<- event
+  
   ## 20240309 TO DEVELOP
   xy <- st_point(unlist(event[c("lng","lat")])) %>% st_sfc(crs=4326) %>% st_transform(crs=crs(rr)) %>% st_coordinates()
   ival <- cellFromXY(rr,xy)
