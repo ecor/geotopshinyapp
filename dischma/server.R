@@ -414,6 +414,7 @@ function(input, output, session) {
     
     
     ### ### add observation time series .... 
+    gofd <- NULL
     
     if (input$obs_flags_ckps) {
       
