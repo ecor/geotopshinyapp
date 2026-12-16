@@ -29,6 +29,8 @@ IsBZ=0
 
 PointVariableDefault=snow_depth.mm.,snow_water_equivalent.mm.
 DischargeVariableDefault=Qtot.m3.s.,Qoutbottom.m3.s.
+! date field of the DischargeFile (default: DATE.day.month.year.hour.min.)
+! DischargeDateField=DATE.day.month.year.hour.min.
 
 ####  "Qoutlandsup.m3.s." "Qoutlandsub.m3.s." "Qoutbottom.m3.s." 
 ##CoverageVariableDefaultvariable_default <- "Total_Soil_Water_pressure" ####"SnowDepthMapFile" ##"Total_Soil_Water_pressure"## replaced for LWF exemples

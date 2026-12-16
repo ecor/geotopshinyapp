@@ -47,6 +47,7 @@ ui <- dashboardPage(
                         selectInput('scalarpar', 'GEOtop Simulation Parameters',ScalarParameters, multiple=TRUE,selectize=TRUE,selected=ScalarParameters),
                         checkboxInput("obs_flags_ckps","Observations in Control Points",value=TRUE),
                         checkboxInput("obs_flags_ckps_profile","Observations in Control Points (soil profiles)",value=FALSE),
+                        checkboxInput("obs_flags_discharge","Observations at Outlet (discharge)",value=TRUE),
   
                         selectInput('discharge_variables', 'Discharge-at-Outlet Variables',nn_discharge_vars, multiple=TRUE,selectize=TRUE,selected=nn_discharge_vars_default),
                         selectInput('basin_variables', 'Basin Variables',nn_basin_vars, multiple=TRUE,selectize=TRUE,selected=nn_basin_vars_default)
@@ -69,7 +70,8 @@ ui <- dashboardPage(
                   ##    br(),
                   ##    DT::dataTableOutput("gof_checkpoint"),br(),DT::dataTableOutput("scalar_par_table")),
              tabPanel("Control Point Time  (soil profiles)",dygraphOutput("dd_checkpoint_profile")),
-             tabPanel("Discharge Time Series",dygraphOutput("dd_discharge")),
+             tabPanel("Discharge Time Series",dygraphOutput("dd_discharge"),
+                      fluidRow(column(width = 8, DT::dataTableOutput("gof_discharge")))),
              tabPanel("Basin Time Series",dygraphOutput("dd_basin"))
            ),
            # Footer

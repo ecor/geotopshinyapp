@@ -346,7 +346,9 @@ nn_obspoint_vars_default <- nn_obspoint_vars
 
 ## DISCHARGE DATA
 
-date_field_discharge <- "DATE.day.month.year.hour.min."
+## date field of the DischargeFile (can be set in geotop.shiny.inpts)
+date_field_discharge <- get.geotop.inpts.keyword.value("DischargeDateField",wpath=".",inpts.file=inpts.shiny.file)
+if (is.null(date_field_discharge)) date_field_discharge <- "DATE.day.month.year.hour.min."
 discharge_keyword <- "DischargeFile"
 discharge_data <- get.geotop.inpts.keyword.value(discharge_keyword,date_field=date_field_discharge,wpath=wpath,data.frame=TRUE,level=1,tz=tz,formatter = "",ContinuousRecovery = maxcrec) ## only one file
                                                  
@@ -357,14 +359,36 @@ nn_discharge_vars <- names(discharge_data)
 if (is.null(nn_discharge_vars_default)) nn_discharge_vars_default <- nn_discharge_vars[str_detect(nn_discharge_vars,"Q")]
 
 obsdischarge_key <- "DischargeObservationFile"
-obsdischarge_data <- get.geotop.inpts.keyword.value(obsdischarge_key,date_field=date_field_obs,wpath=wpath,data.frame=TRUE,
+## observed discharge is optional: the app must start also without DischargeObservationFile
+obsdischarge_data <- tryCatch(get.geotop.inpts.keyword.value(obsdischarge_key,date_field=date_field_obs,wpath=wpath,data.frame=TRUE,
                                                     formatter="",
-                                                    tz=tz,ContinuousRecovery = maxcrec)
+                                                    tz=tz,ContinuousRecovery = maxcrec),
+                              error=function(e) NULL)
 nn_obsdischarge_vars <- names(obsdischarge_data)
+if (is.null(nn_obsdischarge_vars)) nn_obsdischarge_vars <- character(0)
 nn_obsdischarge_vars_default <- nn_obsdischarge_vars
 ##INDSERIRE IN INPUT (UI) 
 
 ### BASIN FILE
+## Goodness-of-fit table: one row per simulated series (sims: named list of vectors).
+## Series without enough simultaneous obs/sim values get NA; N is the number of common values.
+gof_table <- function(obs, sims, indices = c("NSE","KGE","PBIAS %","RMSE","MAE"), min_points = 2) {
+  rows <- lapply(sims, function(sim) {
+    nok <- sum(!is.na(obs) & !is.na(sim))
+    out <- setNames(rep(NA_real_, length(indices)), indices)
+    g <- if (nok >= min_points) tryCatch(gof(obs = obs, sim = sim), error = function(e) NULL) else NULL
+    if (!is.null(g)) {
+      g <- setNames(as.numeric(g), rownames(g))
+      ii <- intersect(indices, names(g))
+      out[ii] <- g[ii]
+    }
+    c(N = nok, out)
+  })
+  out <- as.data.frame(do.call(rbind, rows), check.names = FALSE)
+  rownames(out) <- names(sims)
+  out
+}
+
 date_field_basin <- "Date12.DDMMYYYYhhmm."
 basin_keyword <- "BasinOutputFile"
 basin_data <- get.geotop.inpts.keyword.value(basin_keyword,date_field=date_field_basin,wpath=wpath,data.frame=TRUE,
@@ -381,5 +405,33 @@ scalebar_position <- get.geotop.inpts.keyword.value("ScaleBarPosition",wpath="."
 if (is.null(scalebar_position))  scalebar_position="topleft"
 
 
+## ---------------------------------------------------------------------------
+## Meteo plot helpers
+## ---------------------------------------------------------------------------
 
+## Dygraph showing only the series that are present (and not all NA) in meteodf.
+## series: list of list(name, label, color, axis = "y"/"y2", step, fill)
+meteo_dygraph <- function(meteodf, series, main, ylab = c(y = "", y2 = ""),
+                          msg = "None of the requested variables is available in the MeteoFile") {
+  series <- Filter(function(s) length(s$name) == 1 && s$name %in% names(meteodf) &&
+                     any(!is.na(coredata(meteodf[, s$name]))), series)
+  validate(need(length(series) > 0, msg))
 
+  axes <- vapply(series, function(s) if (is.null(s$axis)) "y" else s$axis, "")
+  if (!any(axes == "y")) { axes[] <- "y"; ylab["y"] <- ylab["y2"] }   # no "orphan" y2 axis
+
+  dd <- dygraph(meteodf[, vapply(series, `[[`, "", "name"), drop = FALSE], main = main)
+  for (i in seq_along(series)) {
+    s <- series[[i]]
+    dd <- dySeries(dd, s$name, label = s$label, color = s$color, axis = axes[i],
+                   stepPlot = isTRUE(s$step), fillGraph = isTRUE(s$fill))
+  }
+  dd <- dyAxis(dd, "y", label = ylab[["y"]])
+  if (any(axes == "y2")) dd <- dyAxis(dd, "y2", label = ylab[["y2"]])
+  dd %>% dyRangeSelector() %>% dyOptions(drawGapEdgePoints = FALSE)
+}
+
+## Plot title for a meteo station
+meteo_title <- function(what, st)
+  sprintf("%s vs time at %s (%s) Elevation %s m", what,
+          st$MeteoStationName, st$MeteoStationCode, st$MeteoStationElevation)

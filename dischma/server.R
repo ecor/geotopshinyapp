@@ -23,14 +23,23 @@ source('./global.R')
 # Define server logic required to draw a histogram
 function(input, output, session) {
   
-  ## Stato per sessione (sostituisce le assegnazioni globali <<-)
+  ## Per-session state (replaces the global <<- assignments)
   sel <- reactiveValues(
-    meteo  = paste0("meteo_", meteo$MeteoStationCode[min(5, nrow(meteo))]), ## ultima stazione meteo cliccata
-   ## checkp = sprintf("check%03d", checkpoints$ID[1]),                       ## ultimo control point cliccato
-    checkp = sprintf("check%03d", checkPointDefault),   ## control point di default (da geotop.shiny.inpts)
-    raster = NULL,                                                          ## ultimo raster caricato in geotop_map()
-    layer  = 1                                                              ## layer visualizzato
+    meteo  = paste0("meteo_", meteo$MeteoStationCode[min(5, nrow(meteo))]), ## last clicked meteo station
+    checkp = sprintf("check%03d", checkPointDefault),                        ## last clicked control point (default from geotop.shiny.inpts)
+    raster = NULL,                                                           ## last raster loaded in geotop_map()
+    layer  = 1                                                               ## displayed layer
   )
+
+  ## MeteoFile of the selected station: read once, shared by all meteo plots
+  meteo_data <- reactive({
+    level <- which(paste0("meteo_", meteo$MeteoStationCode) == sel$meteo)
+    validate(need(length(level) == 1, "Meteo station not found"))
+    list(station = meteo[level, ],
+         df = get.geotop.inpts.keyword.value("MeteoFile", wpath = wpath, data.frame = TRUE,
+                                             level = level, start_date = input$time0,
+                                             end_date = input$time, date_field = nDate, tz = tz))
+  })
   
   ## Static Vsualization
   output$image_logo <-  renderImage({
@@ -156,7 +165,8 @@ function(input, output, session) {
   output$dd_prec_temp <- renderDygraph({weather_station_precipitation_temperature()}) 
   output$dd_sw_global_rh <- renderDygraph({weather_station_sw_global_cluod_rh()})
   output$dd_wind <- renderDygraph({weather_station_wind()})
-  output$dd_discharge <- renderDygraph({discharge_plot()})
+  output$dd_discharge <- renderDygraph({discharge_plot()$dd})
+  output$gof_discharge <- DT::renderDataTable({discharge_plot()$gof})
   output$dd_checkpoint <- renderDygraph({checkpoints_timeseries()$dd})
   output$gof_checkpoint <- DT::renderDataTable({checkpoints_timeseries()$gof})
   output$scalar_par_table <- DT::renderDataTable({checkpoints_timeseries()$scal_par_t})
@@ -203,84 +213,51 @@ function(input, output, session) {
     
   })
   
-  # ## WEATHER STATION TIME SERIRES DYNAMIC PLOT 
-  weather_station_precipitation_temperature <- reactive ({
-    
-    ## TO DO
-    id <- sel$meteo
-    print(id)
-    level <- which(paste0("meteo_",meteo$MeteoStationCode)==id)
-    meteo_clicked <- meteo[level,] ###meteo[] %>% filter(paste0("meteo_",nMeteovar)==id) ## MeteoStationCode==id) ##all_locs[all_locs$location_code0==id,][1,]
-    meteodf <- get.geotop.inpts.keyword.value("MeteoFile",wpath=wpath,data.frame=TRUE,
-                                              level=level,start_date=input$time0,
-                                              end_date=input$time,date_field = nDate,
-                                              tz=tz)
-    
-    
-    main <- sprintf("Precipitation Intensity/Air Temperature vs time at %s (%s) Elevation %s m ",   meteo_clicked$MeteoStationName,
-                    meteo_clicked$MeteoStationCode,as.character(meteo_clicked$MeteoStationElevation))
-    
-    dd <- dygraph(meteodf[,c(nIPrec,nAirTemp)],main=main,ylab=nIPrec) %>% 
-      dySeries(nIPrec,label="IPrec",stepPlot=TRUE,fillGraph=TRUE,color="blue") %>%  
-      dySeries(nAirTemp, label="AirTemp",axis = 'y2',color="red",) %>%
-      dyAxis(label="Air Temperatiore [deg C]",name="y2") %>% 
-      dyAxis(label="Precipitation Intensity [mm/hr]",name="y") %>% 
-      dyRangeSelector() %>% dyOptions(drawGapEdgePoints=FALSE)
-    dd
+  # ## WEATHER STATION TIME SERIES DYNAMIC PLOT
+  weather_station_precipitation_temperature <- reactive({
+    md <- meteo_data()
+    meteo_dygraph(md$df,
+      series = list(
+        list(name = nIPrec,   label = "IPrec",   color = "blue", axis = "y",  step = TRUE, fill = TRUE),
+        list(name = nAirTemp, label = "AirTemp", color = "red",  axis = "y2")
+      ),
+      main = meteo_title("Precipitation Intensity/Air Temperature", md$station),
+      ylab = c(y = "Precipitation Intensity [mm/hr]", y2 = "Air Temperature [deg C]"),
+      msg  = "Neither precipitation nor air temperature available in the MeteoFile of this station")
   })
-  weather_station_sw_global_cluod_rh <- reactive ({
-    
-    ## TO DO
-    id <- sel$meteo
-    level <- which(paste0("meteo_",meteo$MeteoStationCode)==id)
-    meteo_clicked <- meteo[level,] ###meteo[] %>% filter(paste0("meteo_",nMeteovar)==id) ## MeteoStationCode==id) ##all_locs[all_locs$location_code0==id,][1,]
-    meteodf <- get.geotop.inpts.keyword.value("MeteoFile",wpath=wpath,data.frame=TRUE,
-                                              level=level,start_date=input$time0,
-                                              end_date=input$time,date_field = nDate,
-                                              tz=tz)
-    print("test relative humidity")
-    print(nRH)
-    print(names(meteodf))
-    print("test relative humidity")
-    ##  SOLAR RADIATION , CLOUDTRANS AND RH
-    meteodf[,nRH] <-  meteodf[,nRH]/100
-    
-    main <- sprintf("Global Short-Wave Radiation / CloudTrans / RH vs time at %s (%s) Elevation %s m ",   meteo_clicked$MeteoStationName,
-                    meteo_clicked$MeteoStationCode,as.character(meteo_clicked$MeteoStationElevation))
-    ## c(nRH,nSWglobal,nSWdirect,nnCloudTrans)
-    nns <- c(nRH,nSWglobal,nSWdiffuse,nSWdirect,nLWin,nCloudTrans)
-    if (!(nSWglobal %in% names(meteodf)) & all(c(nSWdirect,nSWdiffuse) %in% names(meteodf))) {
-      
-      meteodf0 <- as.data.frame(meteodf)
-      meteodf0[,nSWglobal] <- meteodf[,nSWdiffuse]+meteodf[,nSWdirect]
-      index_meteo <- index(meteodf)
-      meteodf <- as.zoo(meteodf0)
-      index(meteodf) <- index_meteo
-      
+
+  weather_station_sw_global_cluod_rh <- reactive({
+    md <- meteo_data(); meteodf <- md$df
+    ## RH from % to [-]
+    if (length(nRH) == 1 && nRH %in% names(meteodf)) meteodf[, nRH] <- meteodf[, nRH] / 100
+    ## SWglobal = diffuse + direct, if missing but both components are available
+    if (length(nSWglobal) == 1 && !(nSWglobal %in% names(meteodf)) &&
+        all(c(nSWdirect, nSWdiffuse) %in% names(meteodf)))
+    {
+      sw <- zoo(coredata(meteodf[, nSWdiffuse]) + coredata(meteodf[, nSWdirect]), index(meteodf))
+      meteodf <- merge(meteodf, sw)
+      names(meteodf)[ncol(meteodf)] <- nSWglobal
     }
-    nns <- c(nRH,nSWglobal,nSWdiffuse,nSWdirect,nLWin,nCloudTrans)
-    inns <- which(names(meteodf) %in% nns)
-    dd <- dygraph(meteodf[,inns],main=main,ylab=nSWglobal) %>% 
-      dySeries(nSWglobal,stepPlot=FALSE,fillGraph=TRUE,color="#feb24c",axis="y",label="SWglobal") %>%  
-      dySeries(nSWdiffuse,stepPlot=FALSE,fillGraph=TRUE,color="#e31a1c",axis="y",label="SWdiffuse") %>% 
-      dySeries(nSWdirect,stepPlot=FALSE,fillGraph=TRUE,color="#931a1c",axis="y",label="SWdirect") %>%  
-      dySeries(nRH, axis = 'y2',color="#2b8cbe",label="RH") %>%  dySeries(nCloudTrans, axis = 'y2',color="#756bb1",label="CloudTRans") %>%
-      dyAxis(label="RH/CloudTRans [-]",name="y2") %>% 
-      dyAxis(label="Solar Radiation Intensity [W/m^2]",name="y") %>% 
-      dyRangeSelector() %>% dyOptions(drawGapEdgePoints=FALSE)
-    
-    dd
+    meteo_dygraph(meteodf,
+      series = list(
+        list(name = nSWglobal,   label = "SWglobal",   color = "#feb24c", axis = "y",  fill = TRUE),
+        list(name = nSWdiffuse,  label = "SWdiffuse",  color = "#e31a1c", axis = "y",  fill = TRUE),
+        list(name = nSWdirect,   label = "SWdirect",   color = "#931a1c", axis = "y",  fill = TRUE),
+        list(name = nRH,         label = "RH",         color = "#2b8cbe", axis = "y2"),
+        list(name = nCloudTrans, label = "CloudTrans", color = "#756bb1", axis = "y2")
+      ),
+      main = meteo_title("Global Short-Wave Radiation / CloudTrans / RH", md$station),
+      ylab = c(y = "Solar Radiation Intensity [W/m^2]", y2 = "RH/CloudTrans [-]"),
+      msg  = "No radiation, RH or cloud transmissivity available in the MeteoFile of this station")
   })
   weather_station_wind <- reactive ({
     
     ## TO DO
-    id <- sel$meteo
-    level <- which(paste0("meteo_",meteo$MeteoStationCode)==id)
-    meteo_clicked <- meteo[level,] ###meteo[] %>% filter(paste0("meteo_",nMeteovar)==id) ## MeteoStationCode==id) ##all_locs[all_locs$location_code0==id,][1,]
-    meteodf <- get.geotop.inpts.keyword.value("MeteoFile",wpath=wpath,data.frame=TRUE,
-                                              level=level,start_date=input$time0,
-                                              end_date=input$time,date_field = nDate,
-                                              tz=tz)
+    md <- meteo_data(); meteodf <- md$df; meteo_clicked <- md$station
+    ## wind speed and direction are both needed for this plot
+    validate(need(length(nWindVelocity) == 1 && nWindVelocity %in% names(meteodf) &&
+                  length(nWindDirection) == 1 && nWindDirection %in% names(meteodf),
+                  "Wind speed/direction not available in the MeteoFile of this station"))
     
     
     ## PRECIPITATION SOLAR RADIATION , CLOUDTRANS AND RH
@@ -625,72 +602,109 @@ function(input, output, session) {
   # 
   # 
   
+  ## DISCHARGE AT OUTLET: simulated (main + secondary runs) vs observed, with GOF table
   discharge_plot <- reactive({
-    ####
+    validate(need(length(input$discharge_variables) > 0, "Select at least one discharge variable"))
+
+    wpaths_s <- c(input$wpaths, wpath) |> unique()
+    names(wpaths_s) <- basename(wpaths_s)
+    main_run <- basename(wpath)
+
+    ## simulated discharge of each run (runs without the file or the variables are skipped)
     discharge_data_all <- NULL
-    wpaths_s <- c(input$wpaths,wpath) |> unique()
-    names(wpaths_s) <- basename(wpaths_s)
-    wpaths_s <- c(input$wpaths,wpath) |> unique()
-    
-    ####print(maxwpaths)
-    names(wpaths_s) <- basename(wpaths_s)
-    ######
-    #####fg
     for (it in names(wpaths_s)) {
-      wpath1 <- wpaths_s[it]
-      print("WPATH:")
-      print(wpath1)
-      discharge_data <- get.geotop.inpts.keyword.value(discharge_keyword,date_field=date_field_discharge,wpath=wpath1,data.frame=TRUE,start_date=input$time0,
-                                                       end_date=input$time,level=1,tz=tz,formatter = "",ContinuousRecovery = maxcrec) ## only one file
-      discharge_data <- discharge_data[,input$discharge_variables,drop=FALSE]
-      
-      #####
-      names(discharge_data) <- paste(names(discharge_data),it,sep="_")
-      if (is.null(discharge_data_all)) {
-        discharge_data_all <- discharge_data
-      } else {
-        
-        discharge_data_all <- merge(discharge_data_all,discharge_data)
-        ##to do
-        
+      discharge_data <- tryCatch(
+        get.geotop.inpts.keyword.value(discharge_keyword, date_field = date_field_discharge, wpath = wpaths_s[it],
+                                       data.frame = TRUE, start_date = input$time0, end_date = input$time,
+                                       level = 1, tz = tz, formatter = "", ContinuousRecovery = maxcrec),
+        error = function(e) NULL)
+      vars <- intersect(input$discharge_variables, names(discharge_data))
+      if (length(vars) == 0) {
+        warning(sprintf("No discharge data for run %s: skipped", it))
+        next
+      }
+      discharge_data <- discharge_data[, vars, drop = FALSE]
+      names(discharge_data) <- paste(names(discharge_data), it, sep = "_")
+      discharge_data_all <- if (is.null(discharge_data_all)) discharge_data else merge(discharge_data_all, discharge_data)
+    }
+    validate(need(!is.null(discharge_data_all), "No simulated discharge available for the selected runs/variables"))
+
+    ## observed discharge (main run only): kept only if switched on and not all NA
+    obs_data <- NULL
+    if (isTRUE(input$obs_flags_discharge) && length(input$obsdischarge_variables) > 0) {
+      rr <- range(index(discharge_data_all))
+      obs_data <- tryCatch(
+        get.geotop.inpts.keyword.value(obsdischarge_key, date_field = date_field_obs, wpath = wpath,
+                                       data.frame = TRUE, formatter = "", tz = tz,
+                                       ContinuousRecovery = maxcrec, start = rr[1], end = rr[2]),
+        error = function(e) NULL)
+      vars <- intersect(input$obsdischarge_variables, names(obs_data))
+      if (length(vars) > 0) {
+        obs_data <- obs_data[, vars, drop = FALSE]
+        obs_data <- obs_data[, colSums(!is.na(coredata(obs_data))) > 0, drop = FALSE]
+        if (NCOL(obs_data) > 0) names(obs_data) <- paste(names(obs_data), "obs", sep = "_")
+      }
+      if (length(vars) == 0 || NCOL(obs_data) == 0) obs_data <- NULL
+    }
+    plot_data <- if (is.null(obs_data)) discharge_data_all else merge(discharge_data_all, obs_data)
+
+    ## GOF: first observed variable vs every run of the first selected discharge variable
+    gofd <- NULL
+    if (!is.null(obs_data)) {
+      obs <- coredata(plot_data[, names(obs_data)[1]])
+      var_sim <- input$discharge_variables[1]
+      nsims <- names(discharge_data_all)[startsWith(names(discharge_data_all), paste0(var_sim, "_"))]
+      if (length(nsims) > 0) {
+        sims <- lapply(setNames(nsims, nsims), function(n) coredata(plot_data[, n]))
+        ## first row: observations vs themselves, i.e. the optimum value of each index
+        sims <- c(setNames(list(obs), paste(names(obs_data)[1], "(optimum)")), sims)
+        gofd <- gof_table(obs, sims) |> round(3)
       }
     }
-    ####
-    rrchkp <- range(index(discharge_data_all))
-    ##
-    ### OBS POINT 
-    obsdischarge_data <- get.geotop.inpts.keyword.value(obsdischarge_key,date_field=date_field_obs,wpath=wpath,data.frame=TRUE,formatter="",
-                                                        tz=tz,ContinuousRecovery = maxcrec,start=rrchkp[1],end=rrchkp[2])
-    
-    obsdischarge_data <- obsdischarge_data[,input$obsdischarge_variables,drop=FALSE]
-    
-    print("here is merged!")
-    ### ### add observation time series .... 
-    
-    if (input$obs_flags_ckps) {
-      
-      
-      discharge_data_all1 <- merge(discharge_data_all,obsdischarge_data[,input$obsdischarge_variables,drop=FALSE])
-      
-      
-    } else {
-      
-      discharge_data_all1 <- discharge_data_all
+
+    ## highlighted series (thick lines): observations (black), reference run (green, thicker),
+    ## two runs with the best KGE (blue, brown). Other series: thin, light desaturated colors when the GOF table exists.
+    hl <- list()
+    ref_name <- paste0(input$discharge_variables[1], "_", main_run)
+    if (!is.null(obs_data)) hl[[names(obs_data)[1]]] <- list(color = "black", label = paste(names(obs_data)[1], "(observed)"))
+    if (ref_name %in% names(plot_data)) {
+      ref_kge <- ""
+      if (!is.null(gofd) && ref_name %in% rownames(gofd) && !is.na(gofd[ref_name, "KGE"])) {
+        all_kge <- gofd[-1, "KGE"]                               # all runs, without the optimum row
+        ref_rank <- sum(all_kge > gofd[ref_name, "KGE"], na.rm = TRUE) + 1
+        ref_kge <- sprintf(", KGE = %.2f, rank %d of %d", gofd[ref_name, "KGE"], ref_rank, sum(!is.na(all_kge)))
+      }
+      hl[[ref_name]] <- list(color = "#33a02c", label = sprintf("%s (reference%s)", ref_name, ref_kge))
     }
-    
-    ####
-    
-    print(names(discharge_data_all))
-    #####
-    print("discharga is merged")
-    
-    
-    
-    dd <- dygraph(discharge_data_all1,ylab="Variables",main="Discharge variable vs Time") %>% 
-      dyRangeSelector() %>% dyOptions(drawGapEdgePoints=FALSE,colors=colors_ts_discharge)
-    
-    dd
-    
+    if (!is.null(gofd)) {
+      cand <- setdiff(rownames(gofd)[-1], ref_name)            # first row is obs vs obs (optimum)
+      kge  <- setNames(gofd[cand, "KGE"], cand)
+      kge  <- kge[!is.na(kge)]
+      best <- head(names(kge)[order(kge, decreasing = TRUE)], 2) # KGE optimum is 1 (maximum)
+      cols <- c("#1f78b4", "#8c510a"); tags <- c("best KGE", "2nd best KGE")
+      for (k in seq_along(best))
+        hl[[best[k]]] <- list(color = cols[k], label = sprintf("%s (%s = %.2f)", best[k], tags[k], kge[best[k]]))
+    }
+
+    dd <- dygraph(plot_data, main = sprintf("Discharge at outlet (main run: %s)", main_run),
+                  ylab = "Discharge [m3/s]")
+    ## other series: distinct but desaturated, light colors (close to grey), thin lines
+    others <- setdiff(names(plot_data), names(hl))
+    others_col <- setNames(grDevices::hcl(h = seq(15, 375, length.out = length(others) + 1)[seq_along(others)],
+                                          c = 30, l = 75), others)
+    for (nm in names(plot_data)) {
+      if (nm %in% names(hl)) {
+        dd <- dySeries(dd, nm, label = hl[[nm]]$label, color = hl[[nm]]$color,
+                       strokeWidth = if (nm == ref_name) 4 else 3)
+      } else if (!is.null(gofd)) {
+        dd <- dySeries(dd, nm, color = others_col[[nm]], strokeWidth = 1)
+      }
+    }
+    ## connectSeparatedPoints: obs and sim may have different time steps (NA after merge)
+    dd <- dd %>% dyRangeSelector() %>%
+      dyOptions(drawGapEdgePoints = FALSE, connectSeparatedPoints = TRUE, colors = colors_ts_discharge)
+
+    list(dd = dd, gof = gofd)
   })
   basin_plot <- reactive({
     basin_data <- get.geotop.inpts.keyword.value(basin_keyword,date_field=date_field_basin,wpath=wpath,data.frame=TRUE,start_date=input$time0,
