@@ -165,7 +165,8 @@ function(input, output, session) {
   output$dd_prec_temp <- renderDygraph({weather_station_precipitation_temperature()}) 
   output$dd_sw_global_rh <- renderDygraph({weather_station_sw_global_cluod_rh()})
   output$dd_wind <- renderDygraph({weather_station_wind()})
-  output$dd_discharge <- renderDygraph({discharge_plot()})
+  output$dd_discharge <- renderDygraph({discharge_plot()$dd})
+  output$gof_discharge <- DT::renderDataTable({discharge_plot()$gof})
   output$dd_checkpoint <- renderDygraph({checkpoints_timeseries()$dd})
   output$gof_checkpoint <- DT::renderDataTable({checkpoints_timeseries()$gof})
   output$scalar_par_table <- DT::renderDataTable({checkpoints_timeseries()$scal_par_t})
@@ -601,72 +602,79 @@ function(input, output, session) {
   # 
   # 
   
+  ## DISCHARGE AT OUTLET: simulated (main + secondary runs) vs observed, with GOF table
   discharge_plot <- reactive({
-    ####
+    validate(need(length(input$discharge_variables) > 0, "Select at least one discharge variable"))
+
+    wpaths_s <- c(input$wpaths, wpath) |> unique()
+    names(wpaths_s) <- basename(wpaths_s)
+    main_run <- basename(wpath)
+
+    ## simulated discharge of each run (runs without the file or the variables are skipped)
     discharge_data_all <- NULL
-    wpaths_s <- c(input$wpaths,wpath) |> unique()
-    names(wpaths_s) <- basename(wpaths_s)
-    wpaths_s <- c(input$wpaths,wpath) |> unique()
-    
-    ####print(maxwpaths)
-    names(wpaths_s) <- basename(wpaths_s)
-    ######
-    #####fg
     for (it in names(wpaths_s)) {
-      wpath1 <- wpaths_s[it]
-      print("WPATH:")
-      print(wpath1)
-      discharge_data <- get.geotop.inpts.keyword.value(discharge_keyword,date_field=date_field_discharge,wpath=wpath1,data.frame=TRUE,start_date=input$time0,
-                                                       end_date=input$time,level=1,tz=tz,formatter = "",ContinuousRecovery = maxcrec) ## only one file
-      discharge_data <- discharge_data[,input$discharge_variables,drop=FALSE]
-      
-      #####
-      names(discharge_data) <- paste(names(discharge_data),it,sep="_")
-      if (is.null(discharge_data_all)) {
-        discharge_data_all <- discharge_data
-      } else {
-        
-        discharge_data_all <- merge(discharge_data_all,discharge_data)
-        ##to do
-        
+      discharge_data <- tryCatch(
+        get.geotop.inpts.keyword.value(discharge_keyword, date_field = date_field_discharge, wpath = wpaths_s[it],
+                                       data.frame = TRUE, start_date = input$time0, end_date = input$time,
+                                       level = 1, tz = tz, formatter = "", ContinuousRecovery = maxcrec),
+        error = function(e) NULL)
+      vars <- intersect(input$discharge_variables, names(discharge_data))
+      if (length(vars) == 0) {
+        warning(sprintf("No discharge data for run %s: skipped", it))
+        next
+      }
+      discharge_data <- discharge_data[, vars, drop = FALSE]
+      names(discharge_data) <- paste(names(discharge_data), it, sep = "_")
+      discharge_data_all <- if (is.null(discharge_data_all)) discharge_data else merge(discharge_data_all, discharge_data)
+    }
+    validate(need(!is.null(discharge_data_all), "No simulated discharge available for the selected runs/variables"))
+
+    ## observed discharge (main run only): kept only if switched on and not all NA
+    obs_data <- NULL
+    if (isTRUE(input$obs_flags_discharge) && length(input$obsdischarge_variables) > 0) {
+      rr <- range(index(discharge_data_all))
+      obs_data <- tryCatch(
+        get.geotop.inpts.keyword.value(obsdischarge_key, date_field = date_field_obs, wpath = wpath,
+                                       data.frame = TRUE, formatter = "", tz = tz,
+                                       ContinuousRecovery = maxcrec, start = rr[1], end = rr[2]),
+        error = function(e) NULL)
+      vars <- intersect(input$obsdischarge_variables, names(obs_data))
+      if (length(vars) > 0) {
+        obs_data <- obs_data[, vars, drop = FALSE]
+        obs_data <- obs_data[, colSums(!is.na(coredata(obs_data))) > 0, drop = FALSE]
+        if (NCOL(obs_data) > 0) names(obs_data) <- paste(names(obs_data), "obs", sep = "_")
+      }
+      if (length(vars) == 0 || NCOL(obs_data) == 0) obs_data <- NULL
+    }
+    plot_data <- if (is.null(obs_data)) discharge_data_all else merge(discharge_data_all, obs_data)
+
+    ## GOF: first observed variable vs every run of the first selected discharge variable
+    gofd <- NULL
+    if (!is.null(obs_data)) {
+      obs <- coredata(plot_data[, names(obs_data)[1]])
+      var_sim <- input$discharge_variables[1]
+      nsims <- names(discharge_data_all)[startsWith(names(discharge_data_all), paste0(var_sim, "_"))]
+      if (length(nsims) > 0) {
+        sims <- lapply(setNames(nsims, nsims), function(n) coredata(plot_data[, n]))
+        gofd <- gof_table(obs, sims) |> round(3)
       }
     }
-    ####
-    rrchkp <- range(index(discharge_data_all))
-    ##
-    ### OBS POINT 
-    obsdischarge_data <- get.geotop.inpts.keyword.value(obsdischarge_key,date_field=date_field_obs,wpath=wpath,data.frame=TRUE,formatter="",
-                                                        tz=tz,ContinuousRecovery = maxcrec,start=rrchkp[1],end=rrchkp[2])
-    
-    obsdischarge_data <- obsdischarge_data[,input$obsdischarge_variables,drop=FALSE]
-    
-    print("here is merged!")
-    ### ### add observation time series .... 
-    
-    if (input$obs_flags_ckps) {
-      
-      
-      discharge_data_all1 <- merge(discharge_data_all,obsdischarge_data[,input$obsdischarge_variables,drop=FALSE])
-      
-      
-    } else {
-      
-      discharge_data_all1 <- discharge_data_all
+
+    ## plot: observations in black, main run thicker, secondary runs with default colors
+    dd <- dygraph(plot_data, main = sprintf("Discharge at outlet (main run: %s)", main_run),
+                  ylab = "Discharge [m3/s]")
+    for (nm in names(plot_data)) {
+      if (!is.null(obs_data) && nm %in% names(obs_data)) {
+        dd <- dySeries(dd, nm, color = "black", strokeWidth = 1.5)
+      } else if (endsWith(nm, paste0("_", main_run))) {
+        dd <- dySeries(dd, nm, strokeWidth = 2.5)
+      }
     }
-    
-    ####
-    
-    print(names(discharge_data_all))
-    #####
-    print("discharga is merged")
-    
-    
-    
-    dd <- dygraph(discharge_data_all1,ylab="Variables",main="Discharge variable vs Time") %>% 
-      dyRangeSelector() %>% dyOptions(drawGapEdgePoints=FALSE,colors=colors_ts_discharge)
-    
-    dd
-    
+    ## connectSeparatedPoints: obs and sim may have different time steps (NA after merge)
+    dd <- dd %>% dyRangeSelector() %>%
+      dyOptions(drawGapEdgePoints = FALSE, connectSeparatedPoints = TRUE, colors = colors_ts_discharge)
+
+    list(dd = dd, gof = gofd)
   })
   basin_plot <- reactive({
     basin_data <- get.geotop.inpts.keyword.value(basin_keyword,date_field=date_field_basin,wpath=wpath,data.frame=TRUE,start_date=input$time0,
