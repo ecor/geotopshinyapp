@@ -43,7 +43,7 @@ ui <- dashboardPage(
                         selectInput('checkpoints_variables', 'Control Points Variables',nn_checkpoint_vars, multiple=TRUE,selectize=TRUE,selected=nn_checkpoint_vars_default),
                         selectInput('obspoints_variables', 'Control Points Variables (Observations)',nn_obspoint_vars, multiple=TRUE,selectize=TRUE,selected=nn_obspoint_vars_default),
                         selectInput('obsdischarge_variables', 'Outlet Discharge Variables (Observations)',nn_obsdischarge_vars, multiple=TRUE,selectize=TRUE,selected=nn_obsdischarge_vars_default),
-                        selectInput('wpaths', 'Secondary GEOtop Simulation',wpaths, multiple=TRUE,selectize=TRUE,selected=wpaths),
+                        selectInput('wpaths', 'Secondary GEOtop Simulation',wpaths, multiple=TRUE,selectize=TRUE,selected=wpaths_default),
                         selectInput('scalarpar', 'GEOtop Simulation Parameters',ScalarParameters, multiple=TRUE,selectize=TRUE,selected=ScalarParameters),
                         checkboxInput("obs_flags_ckps","Observations in Control Points",value=TRUE),
                         checkboxInput("obs_flags_ckps_profile","Observations in Control Points (soil profiles)",value=FALSE),

@@ -39,7 +39,8 @@ if (length(maxselwpaths)>1) {
   wpaths <- wpaths[maxselwpaths]
   
 }
-
+wpaths_default_n <- get.geotop.inpts.keyword.value("DefaultGEOtopWorkingPaths",wpath=".",inpts.file=inpts.shiny.file,vector_sep=",")
+wpaths_default <- wpaths[names(wpaths) %in% wpaths_default_n]
 #if (is.null(maxwpaths)) maxwpaths <- NA 
 #if (length(maxwpaths)==0) maxwpaths <- NA 
 
