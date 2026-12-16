@@ -686,14 +686,19 @@ function(input, output, session) {
       }
     }
 
-    ## highlighted series (thick lines): observations (black), reference run (light green),
+    ## highlighted series (thick lines): observations (black), reference run (green, thicker),
     ## two runs with the best KGE (blue, brown). Other series: thin, light desaturated colors when the GOF table exists.
     hl <- list()
     ref_name <- paste0(input$discharge_variables[1], "_", main_run)
     if (!is.null(obs_data)) hl[[names(obs_data)[1]]] <- list(color = "black", label = paste(names(obs_data)[1], "(observed)"))
     if (ref_name %in% names(plot_data)) {
-      ref_kge <- if (!is.null(gofd) && ref_name %in% rownames(gofd)) sprintf(", KGE = %.2f", gofd[ref_name, "KGE"]) else ""
-      hl[[ref_name]] <- list(color = "#7fc97f", label = sprintf("%s (reference%s)", ref_name, ref_kge))
+      ref_kge <- ""
+      if (!is.null(gofd) && ref_name %in% rownames(gofd) && !is.na(gofd[ref_name, "KGE"])) {
+        all_kge <- gofd[-1, "KGE"]                               # all runs, without the optimum row
+        ref_rank <- sum(all_kge > gofd[ref_name, "KGE"], na.rm = TRUE) + 1
+        ref_kge <- sprintf(", KGE = %.2f, rank %d of %d", gofd[ref_name, "KGE"], ref_rank, sum(!is.na(all_kge)))
+      }
+      hl[[ref_name]] <- list(color = "#33a02c", label = sprintf("%s (reference%s)", ref_name, ref_kge))
     }
     if (!is.null(gofd)) {
       cand <- setdiff(rownames(gofd)[-1], ref_name)            # first row is obs vs obs (optimum)
@@ -713,7 +718,8 @@ function(input, output, session) {
                                           c = 30, l = 75), others)
     for (nm in names(plot_data)) {
       if (nm %in% names(hl)) {
-        dd <- dySeries(dd, nm, label = hl[[nm]]$label, color = hl[[nm]]$color, strokeWidth = 3)
+        dd <- dySeries(dd, nm, label = hl[[nm]]$label, color = hl[[nm]]$color,
+                       strokeWidth = if (nm == ref_name) 4 else 3)
       } else if (!is.null(gofd)) {
         dd <- dySeries(dd, nm, color = others_col[[nm]], strokeWidth = 1)
       }
