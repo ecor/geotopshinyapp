@@ -26,7 +26,8 @@ function(input, output, session) {
   ## Stato per sessione (sostituisce le assegnazioni globali <<-)
   sel <- reactiveValues(
     meteo  = paste0("meteo_", meteo$MeteoStationCode[min(5, nrow(meteo))]), ## ultima stazione meteo cliccata
-    checkp = sprintf("check%03d", checkpoints$ID[1]),                       ## ultimo control point cliccato
+   ## checkp = sprintf("check%03d", checkpoints$ID[1]),                       ## ultimo control point cliccato
+    checkp = sprintf("check%03d", checkPointDefault),   ## control point di default (da geotop.shiny.inpts)
     raster = NULL,                                                          ## ultimo raster caricato in geotop_map()
     layer  = 1                                                              ## layer visualizzato
   )

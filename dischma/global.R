@@ -295,7 +295,10 @@ maxcrec <- 10
 checkpoints <- get.geotop.points(prefix="CoordinatePoint",suffixes=c("ID","Name","Elevation"),wpath=wpath)
 checkpoints$ID <- as.numeric(checkpoints$CoordinatePointID)
 ##checkpoints$CoordinatePointElevation <- as.numeric(NA)
-
+checkPointDefault <- get.geotop.inpts.keyword.value("CheckPointDefault", wpath=".",
+                                                    inpts.file=inpts.shiny.file, numeric=TRUE)
+if (is.null(checkPointDefault) || !(checkPointDefault %in% checkpoints$ID))
+  checkPointDefault <- checkpoints$ID[1]
 
 checkpoints <- checkpoints %>% st_transform(crs=4326)
 ###

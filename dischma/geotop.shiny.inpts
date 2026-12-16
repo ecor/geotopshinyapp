@@ -39,3 +39,4 @@ ScalarParameter=SnowCorrFactor,RainCorrFactor, DewTempOrNormTemp,ThresTempRain,T
 MaxPsi=1000
 MinPsi=-5000
 DeltaPsi=200
+CheckPointDefault=2
