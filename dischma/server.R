@@ -558,7 +558,7 @@ function(input, output, session) {
 
       main <- sprintf("%s - layer %s at %s (%s) Elevation %s m", input$variablechkp, layer_names[j],
                       clicked$CoordinatePointName, clicked$CoordinatePointID, clicked$CoordinatePointElevation)
-      dd <- dygraph(zz, main = main, ylab = layer_names[j], group = "soil_profile", height = 300)
+      dd <- dygraph(zz, main = main, ylab = layer_names[j], group = "soil_profile", width = "100%", height = 350)
       for (r in names(prof)) {
         st <- styles[[r]]
         if (is.null(st)) next
