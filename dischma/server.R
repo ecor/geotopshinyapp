@@ -687,7 +687,7 @@ function(input, output, session) {
     }
 
     ## highlighted series (thick lines): observations (black), reference run (light green),
-    ## two runs with the best KGE (blue, brown). Other series: thin grey when the GOF table exists.
+    ## two runs with the best KGE (blue, brown). Other series: thin, light desaturated colors when the GOF table exists.
     hl <- list()
     ref_name <- paste0(input$discharge_variables[1], "_", main_run)
     if (!is.null(obs_data)) hl[[names(obs_data)[1]]] <- list(color = "black", label = paste(names(obs_data)[1], "(observed)"))
@@ -707,11 +707,15 @@ function(input, output, session) {
 
     dd <- dygraph(plot_data, main = sprintf("Discharge at outlet (main run: %s)", main_run),
                   ylab = "Discharge [m3/s]")
+    ## other series: distinct but desaturated, light colors (close to grey), thin lines
+    others <- setdiff(names(plot_data), names(hl))
+    others_col <- setNames(grDevices::hcl(h = seq(15, 375, length.out = length(others) + 1)[seq_along(others)],
+                                          c = 30, l = 75), others)
     for (nm in names(plot_data)) {
       if (nm %in% names(hl)) {
         dd <- dySeries(dd, nm, label = hl[[nm]]$label, color = hl[[nm]]$color, strokeWidth = 3)
       } else if (!is.null(gofd)) {
-        dd <- dySeries(dd, nm, color = "#c8c8c8", strokeWidth = 1)
+        dd <- dySeries(dd, nm, color = others_col[[nm]], strokeWidth = 1)
       }
     }
     ## connectSeparatedPoints: obs and sim may have different time steps (NA after merge)
