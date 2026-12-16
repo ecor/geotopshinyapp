@@ -23,14 +23,23 @@ source('./global.R')
 # Define server logic required to draw a histogram
 function(input, output, session) {
   
-  ## Stato per sessione (sostituisce le assegnazioni globali <<-)
+  ## Per-session state (replaces the global <<- assignments)
   sel <- reactiveValues(
-    meteo  = paste0("meteo_", meteo$MeteoStationCode[min(5, nrow(meteo))]), ## ultima stazione meteo cliccata
-   ## checkp = sprintf("check%03d", checkpoints$ID[1]),                       ## ultimo control point cliccato
-    checkp = sprintf("check%03d", checkPointDefault),   ## control point di default (da geotop.shiny.inpts)
-    raster = NULL,                                                          ## ultimo raster caricato in geotop_map()
-    layer  = 1                                                              ## layer visualizzato
+    meteo  = paste0("meteo_", meteo$MeteoStationCode[min(5, nrow(meteo))]), ## last clicked meteo station
+    checkp = sprintf("check%03d", checkPointDefault),                        ## last clicked control point (default from geotop.shiny.inpts)
+    raster = NULL,                                                           ## last raster loaded in geotop_map()
+    layer  = 1                                                               ## displayed layer
   )
+
+  ## MeteoFile of the selected station: read once, shared by all meteo plots
+  meteo_data <- reactive({
+    level <- which(paste0("meteo_", meteo$MeteoStationCode) == sel$meteo)
+    validate(need(length(level) == 1, "Meteo station not found"))
+    list(station = meteo[level, ],
+         df = get.geotop.inpts.keyword.value("MeteoFile", wpath = wpath, data.frame = TRUE,
+                                             level = level, start_date = input$time0,
+                                             end_date = input$time, date_field = nDate, tz = tz))
+  })
   
   ## Static Vsualization
   output$image_logo <-  renderImage({
@@ -204,84 +213,51 @@ function(input, output, session) {
     
   })
   
-  # ## WEATHER STATION TIME SERIRES DYNAMIC PLOT 
-  weather_station_precipitation_temperature <- reactive ({
-    
-    ## TO DO
-    id <- sel$meteo
-    print(id)
-    level <- which(paste0("meteo_",meteo$MeteoStationCode)==id)
-    meteo_clicked <- meteo[level,] ###meteo[] %>% filter(paste0("meteo_",nMeteovar)==id) ## MeteoStationCode==id) ##all_locs[all_locs$location_code0==id,][1,]
-    meteodf <- get.geotop.inpts.keyword.value("MeteoFile",wpath=wpath,data.frame=TRUE,
-                                              level=level,start_date=input$time0,
-                                              end_date=input$time,date_field = nDate,
-                                              tz=tz)
-    
-    
-    main <- sprintf("Precipitation Intensity/Air Temperature vs time at %s (%s) Elevation %s m ",   meteo_clicked$MeteoStationName,
-                    meteo_clicked$MeteoStationCode,as.character(meteo_clicked$MeteoStationElevation))
-    
-    dd <- dygraph(meteodf[,c(nIPrec,nAirTemp)],main=main,ylab=nIPrec) %>% 
-      dySeries(nIPrec,label="IPrec",stepPlot=TRUE,fillGraph=TRUE,color="blue") %>%  
-      dySeries(nAirTemp, label="AirTemp",axis = 'y2',color="red",) %>%
-      dyAxis(label="Air Temperatiore [deg C]",name="y2") %>% 
-      dyAxis(label="Precipitation Intensity [mm/hr]",name="y") %>% 
-      dyRangeSelector() %>% dyOptions(drawGapEdgePoints=FALSE)
-    dd
+  # ## WEATHER STATION TIME SERIES DYNAMIC PLOT
+  weather_station_precipitation_temperature <- reactive({
+    md <- meteo_data()
+    meteo_dygraph(md$df,
+      series = list(
+        list(name = nIPrec,   label = "IPrec",   color = "blue", axis = "y",  step = TRUE, fill = TRUE),
+        list(name = nAirTemp, label = "AirTemp", color = "red",  axis = "y2")
+      ),
+      main = meteo_title("Precipitation Intensity/Air Temperature", md$station),
+      ylab = c(y = "Precipitation Intensity [mm/hr]", y2 = "Air Temperature [deg C]"),
+      msg  = "Neither precipitation nor air temperature available in the MeteoFile of this station")
   })
-  weather_station_sw_global_cluod_rh <- reactive ({
-    
-    ## TO DO
-    id <- sel$meteo
-    level <- which(paste0("meteo_",meteo$MeteoStationCode)==id)
-    meteo_clicked <- meteo[level,] ###meteo[] %>% filter(paste0("meteo_",nMeteovar)==id) ## MeteoStationCode==id) ##all_locs[all_locs$location_code0==id,][1,]
-    meteodf <- get.geotop.inpts.keyword.value("MeteoFile",wpath=wpath,data.frame=TRUE,
-                                              level=level,start_date=input$time0,
-                                              end_date=input$time,date_field = nDate,
-                                              tz=tz)
-    print("test relative humidity")
-    print(nRH)
-    print(names(meteodf))
-    print("test relative humidity")
-    ##  SOLAR RADIATION , CLOUDTRANS AND RH
-    meteodf[,nRH] <-  meteodf[,nRH]/100
-    
-    main <- sprintf("Global Short-Wave Radiation / CloudTrans / RH vs time at %s (%s) Elevation %s m ",   meteo_clicked$MeteoStationName,
-                    meteo_clicked$MeteoStationCode,as.character(meteo_clicked$MeteoStationElevation))
-    ## c(nRH,nSWglobal,nSWdirect,nnCloudTrans)
-    nns <- c(nRH,nSWglobal,nSWdiffuse,nSWdirect,nLWin,nCloudTrans)
-    if (!(nSWglobal %in% names(meteodf)) & all(c(nSWdirect,nSWdiffuse) %in% names(meteodf))) {
-      
-      meteodf0 <- as.data.frame(meteodf)
-      meteodf0[,nSWglobal] <- meteodf[,nSWdiffuse]+meteodf[,nSWdirect]
-      index_meteo <- index(meteodf)
-      meteodf <- as.zoo(meteodf0)
-      index(meteodf) <- index_meteo
-      
+
+  weather_station_sw_global_cluod_rh <- reactive({
+    md <- meteo_data(); meteodf <- md$df
+    ## RH from % to [-]
+    if (length(nRH) == 1 && nRH %in% names(meteodf)) meteodf[, nRH] <- meteodf[, nRH] / 100
+    ## SWglobal = diffuse + direct, if missing but both components are available
+    if (length(nSWglobal) == 1 && !(nSWglobal %in% names(meteodf)) &&
+        all(c(nSWdirect, nSWdiffuse) %in% names(meteodf)))
+    {
+      sw <- zoo(coredata(meteodf[, nSWdiffuse]) + coredata(meteodf[, nSWdirect]), index(meteodf))
+      meteodf <- merge(meteodf, sw)
+      names(meteodf)[ncol(meteodf)] <- nSWglobal
     }
-    nns <- c(nRH,nSWglobal,nSWdiffuse,nSWdirect,nLWin,nCloudTrans)
-    inns <- which(names(meteodf) %in% nns)
-    dd <- dygraph(meteodf[,inns],main=main,ylab=nSWglobal) %>% 
-      dySeries(nSWglobal,stepPlot=FALSE,fillGraph=TRUE,color="#feb24c",axis="y",label="SWglobal") %>%  
-      dySeries(nSWdiffuse,stepPlot=FALSE,fillGraph=TRUE,color="#e31a1c",axis="y",label="SWdiffuse") %>% 
-      dySeries(nSWdirect,stepPlot=FALSE,fillGraph=TRUE,color="#931a1c",axis="y",label="SWdirect") %>%  
-      dySeries(nRH, axis = 'y2',color="#2b8cbe",label="RH") %>%  dySeries(nCloudTrans, axis = 'y2',color="#756bb1",label="CloudTRans") %>%
-      dyAxis(label="RH/CloudTRans [-]",name="y2") %>% 
-      dyAxis(label="Solar Radiation Intensity [W/m^2]",name="y") %>% 
-      dyRangeSelector() %>% dyOptions(drawGapEdgePoints=FALSE)
-    
-    dd
+    meteo_dygraph(meteodf,
+      series = list(
+        list(name = nSWglobal,   label = "SWglobal",   color = "#feb24c", axis = "y",  fill = TRUE),
+        list(name = nSWdiffuse,  label = "SWdiffuse",  color = "#e31a1c", axis = "y",  fill = TRUE),
+        list(name = nSWdirect,   label = "SWdirect",   color = "#931a1c", axis = "y",  fill = TRUE),
+        list(name = nRH,         label = "RH",         color = "#2b8cbe", axis = "y2"),
+        list(name = nCloudTrans, label = "CloudTrans", color = "#756bb1", axis = "y2")
+      ),
+      main = meteo_title("Global Short-Wave Radiation / CloudTrans / RH", md$station),
+      ylab = c(y = "Solar Radiation Intensity [W/m^2]", y2 = "RH/CloudTrans [-]"),
+      msg  = "No radiation, RH or cloud transmissivity available in the MeteoFile of this station")
   })
   weather_station_wind <- reactive ({
     
     ## TO DO
-    id <- sel$meteo
-    level <- which(paste0("meteo_",meteo$MeteoStationCode)==id)
-    meteo_clicked <- meteo[level,] ###meteo[] %>% filter(paste0("meteo_",nMeteovar)==id) ## MeteoStationCode==id) ##all_locs[all_locs$location_code0==id,][1,]
-    meteodf <- get.geotop.inpts.keyword.value("MeteoFile",wpath=wpath,data.frame=TRUE,
-                                              level=level,start_date=input$time0,
-                                              end_date=input$time,date_field = nDate,
-                                              tz=tz)
+    md <- meteo_data(); meteodf <- md$df; meteo_clicked <- md$station
+    ## wind speed and direction are both needed for this plot
+    validate(need(length(nWindVelocity) == 1 && nWindVelocity %in% names(meteodf) &&
+                  length(nWindDirection) == 1 && nWindDirection %in% names(meteodf),
+                  "Wind speed/direction not available in the MeteoFile of this station"))
     
     
     ## PRECIPITATION SOLAR RADIATION , CLOUDTRANS AND RH

@@ -405,5 +405,33 @@ scalebar_position <- get.geotop.inpts.keyword.value("ScaleBarPosition",wpath="."
 if (is.null(scalebar_position))  scalebar_position="topleft"
 
 
+## ---------------------------------------------------------------------------
+## Meteo plot helpers
+## ---------------------------------------------------------------------------
 
+## Dygraph showing only the series that are present (and not all NA) in meteodf.
+## series: list of list(name, label, color, axis = "y"/"y2", step, fill)
+meteo_dygraph <- function(meteodf, series, main, ylab = c(y = "", y2 = ""),
+                          msg = "None of the requested variables is available in the MeteoFile") {
+  series <- Filter(function(s) length(s$name) == 1 && s$name %in% names(meteodf) &&
+                     any(!is.na(coredata(meteodf[, s$name]))), series)
+  validate(need(length(series) > 0, msg))
 
+  axes <- vapply(series, function(s) if (is.null(s$axis)) "y" else s$axis, "")
+  if (!any(axes == "y")) { axes[] <- "y"; ylab["y"] <- ylab["y2"] }   # no "orphan" y2 axis
+
+  dd <- dygraph(meteodf[, vapply(series, `[[`, "", "name"), drop = FALSE], main = main)
+  for (i in seq_along(series)) {
+    s <- series[[i]]
+    dd <- dySeries(dd, s$name, label = s$label, color = s$color, axis = axes[i],
+                   stepPlot = isTRUE(s$step), fillGraph = isTRUE(s$fill))
+  }
+  dd <- dyAxis(dd, "y", label = ylab[["y"]])
+  if (any(axes == "y2")) dd <- dyAxis(dd, "y2", label = ylab[["y2"]])
+  dd %>% dyRangeSelector() %>% dyOptions(drawGapEdgePoints = FALSE)
+}
+
+## Plot title for a meteo station
+meteo_title <- function(what, st)
+  sprintf("%s vs time at %s (%s) Elevation %s m", what,
+          st$MeteoStationName, st$MeteoStationCode, st$MeteoStationElevation)
