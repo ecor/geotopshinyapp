@@ -508,7 +508,9 @@ function(input, output, session) {
     validate(need(length(level) == 1, "Control point not found"))
     clicked <- checkpoints[level, ]
     checkpoint_profile_key <- variables_profile[[input$variablechkp]]$variable
-    layers <- as.integer(input$layerchkp)
+    ## only the first max_profile_layers selected layers (depth order) are plotted
+    layers_sel <- sort(as.integer(input$layerchkp))
+    layers <- head(layers_sel, max_profile_layers)
 
     wpaths_s <- c(input$wpaths, wpath) |> unique()
     names(wpaths_s) <- basename(wpaths_s)
@@ -551,7 +553,7 @@ function(input, output, session) {
     }
 
     layer_names <- names(prof[[1]])
-    lapply(seq_along(layers), function(j) {
+    plots <- lapply(seq_along(layers), function(j) {
       zz <- do.call(merge, unname(lapply(prof, function(x) x[, j, drop = FALSE])))
       zz <- zoo(matrix(coredata(zz), ncol = length(prof), dimnames = list(NULL, names(prof))), index(zz))  # one column per run
       if (!is.null(obs_data)) zz <- merge(zz, obs_data)
@@ -569,6 +571,10 @@ function(input, output, session) {
       dd %>% dyRangeSelector(height = 20) %>%
         dyOptions(drawGapEdgePoints = FALSE, connectSeparatedPoints = TRUE)
     })
+    note <- if (length(layers_sel) > max_profile_layers)
+      helpText(sprintf("%d layers selected: only the first %d (%s) are shown.",
+                       length(layers_sel), max_profile_layers, paste(layer_names, collapse = ", ")))
+    c(list(note), plots)
   })
 
 

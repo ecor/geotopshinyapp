@@ -313,6 +313,11 @@ checkpoint_data_z <- get.geotop.inpts.keyword.value(variable_profile_default,dat
 ####
 zlayers <- 1:length(names(checkpoint_data_z))
 names(zlayers) <- names(checkpoint_data_z)
+## soil-profile panel: at most max_profile_layers layers are plotted (the first selected ones in depth order);
+## the value can be set with the keyword MaxSoilProfileLayers in geotop.shiny.inpts (default 4)
+max_profile_layers <- get.geotop.inpts.keyword.value("MaxSoilProfileLayers",wpath=".",inpts.file=inpts.shiny.file,numeric=TRUE)
+if (length(max_profile_layers) != 1 || is.na(max_profile_layers)) max_profile_layers <- 4
+zlayers_default <- head(zlayers, max_profile_layers)
 ###
 obspoint_key <-  "PointObservationFile" 
 obspoint_date_field <- date_field_obs <- "PointObservationDateTimeField"|> get.geotop.inpts.keyword.value(wpath=wpath)

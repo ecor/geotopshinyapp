@@ -33,7 +33,7 @@ ui <- dashboardPage(
                         selectInput("layer", label = "layer",
                                     choices = zlayers, selected = zlayers[1]),
                         selectInput("layerchkp", label = "layer (control point)",
-                                    choices = zlayers, selectize=TRUE,multiple=TRUE,selected = zlayers),
+                                    choices = zlayers, selectize=TRUE,multiple=TRUE,selected = zlayers_default),
                         sliderInput("time", label = "time:",
                                     min = start, max = end, value = time_default, step = 0.2),
                         sliderInput("time0", label = "time0:",
