@@ -680,6 +680,8 @@ function(input, output, session) {
       nsims <- names(discharge_data_all)[startsWith(names(discharge_data_all), paste0(var_sim, "_"))]
       if (length(nsims) > 0) {
         sims <- lapply(setNames(nsims, nsims), function(n) coredata(plot_data[, n]))
+        ## first row: observations vs themselves, i.e. the optimum value of each index
+        sims <- c(setNames(list(obs), paste(names(obs_data)[1], "(optimum)")), sims)
         gofd <- gof_table(obs, sims) |> round(3)
       }
     }
