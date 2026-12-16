@@ -419,19 +419,23 @@ function(input, output, session) {
         obsv  <- gof_ts_data[,1]
         simv <- gof_ts_data[,itgof]
         condobsvNA <- all(is.na(gof_ts_data[,1]))
-        if (condobsvNA) {
-          obsv <- 1:10
-          simv <- obsv
-        }
-        print(obsv)
-        print(itgof)
+        nok <- sum(!is.na(obsv) & !is.na(simv))
+        ugof <- if (nok >= 2) tryCatch(gof(obs=obsv, sim=simv), error=function(e) NULL) else NULL
+        ##if (is.null(ugof)) next 
+        gofl[[itgof]] <- ugof
+        # if (condobsvNA) {
+        #   obsv <- 1:10
+        #   simv <- obsv
+        # }
+        # print(obsv)
+        # print(itgof)
       ##  itgof0 <<- itgof
       ##  obsv0 <<- obsv
       ##  simv0 <<- simv ##gof_ts_data[,itgof]
       ##  gof_ts_data0 <<- gof_ts_data
-        ugof  <- gof(obs=obsv,sim=simv)
-        if (condobsvNA) ugof[] <- NA 
-        gofl[[itgof]] <- ugof
+        # ugof  <- gof(obs=obsv,sim=simv)
+        # if (condobsvNA) ugof[] <- NA 
+        # gofl[[itgof]] <- ugof
         
       }
       gofd <- as.data.frame(gofl) |> t() |> as.data.frame()
