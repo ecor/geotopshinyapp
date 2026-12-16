@@ -69,7 +69,7 @@ ui <- dashboardPage(
                       
                   ##    br(),
                   ##    DT::dataTableOutput("gof_checkpoint"),br(),DT::dataTableOutput("scalar_par_table")),
-             tabPanel("Control Point Time  (soil profiles)",dygraphOutput("dd_checkpoint_profile")),
+             tabPanel("Control Point Time  (soil profiles)",uiOutput("dd_checkpoint_profile")),
              tabPanel("Discharge Time Series",dygraphOutput("dd_discharge"),
                       fluidRow(column(width = 8, DT::dataTableOutput("gof_discharge")))),
              tabPanel("Basin Time Series",dygraphOutput("dd_basin"))

@@ -389,6 +389,28 @@ gof_table <- function(obs, sims, indices = c("NSE","KGE","PBIAS %","RMSE","MAE")
   out
 }
 
+## Styles of the GEOtop runs, shared by the discharge and soil-profile plots:
+## reference run green (thickest), two best-KGE runs blue and brown (thick),
+## other runs light desaturated colors (thin). 'pastel' is the run's light color, always available.
+## runs: run names (basename of the working paths); kge: named KGE values (names = runs) or NULL.
+run_styles <- function(runs, ref_run, kge = NULL) {
+  pastel <- grDevices::hcl(h = seq(15, 375, length.out = length(runs) + 1)[seq_along(runs)], c = 30, l = 75)
+  st <- lapply(setNames(seq_along(runs), runs), function(i)
+    list(color = pastel[i], pastel = pastel[i], width = 1, tag = "", highlighted = FALSE))
+  if (!is.null(kge)) kge <- kge[!is.na(kge) & names(kge) %in% runs]
+  kge_txt <- function(r) if (length(kge) > 0 && r %in% names(kge))
+    sprintf("KGE = %.2f, rank %d of %d", kge[[r]], sum(kge > kge[[r]]) + 1, length(kge)) else ""
+  best <- head(names(sort(kge[names(kge) != ref_run], decreasing = TRUE)), 2)   # KGE optimum is 1 (maximum)
+  cols <- c("#1f78b4", "#8c510a"); tags <- c("best", "2nd best")
+  for (k in seq_along(best))
+    st[[best[k]]] <- modifyList(st[[best[k]]], list(color = cols[k], width = 3, highlighted = TRUE,
+                                                     tag = sprintf("%s, %s", tags[k], kge_txt(best[k]))))
+  if (ref_run %in% runs)
+    st[[ref_run]] <- modifyList(st[[ref_run]], list(color = "#33a02c", width = 4, highlighted = TRUE,
+                                                     tag = paste0("reference", if (nzchar(kge_txt(ref_run))) paste0(", ", kge_txt(ref_run)) else "")))
+  st
+}
+
 date_field_basin <- "Date12.DDMMYYYYhhmm."
 basin_keyword <- "BasinOutputFile"
 basin_data <- get.geotop.inpts.keyword.value(basin_keyword,date_field=date_field_basin,wpath=wpath,data.frame=TRUE,
