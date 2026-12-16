@@ -656,18 +656,48 @@ function(input, output, session) {
       nsims <- names(discharge_data_all)[startsWith(names(discharge_data_all), paste0(var_sim, "_"))]
       if (length(nsims) > 0) {
         sims <- lapply(setNames(nsims, nsims), function(n) coredata(plot_data[, n]))
+        ## first row: observations vs themselves, i.e. the optimum value of each index
+        sims <- c(setNames(list(obs), paste(names(obs_data)[1], "(optimum)")), sims)
         gofd <- gof_table(obs, sims) |> round(3)
       }
     }
 
-    ## plot: observations in black, main run thicker, secondary runs with default colors
+    ## highlighted series (thick lines): observations (black), reference run (green, thicker),
+    ## two runs with the best KGE (blue, brown). Other series: thin, light desaturated colors when the GOF table exists.
+    hl <- list()
+    ref_name <- paste0(input$discharge_variables[1], "_", main_run)
+    if (!is.null(obs_data)) hl[[names(obs_data)[1]]] <- list(color = "black", label = paste(names(obs_data)[1], "(observed)"))
+    if (ref_name %in% names(plot_data)) {
+      ref_kge <- ""
+      if (!is.null(gofd) && ref_name %in% rownames(gofd) && !is.na(gofd[ref_name, "KGE"])) {
+        all_kge <- gofd[-1, "KGE"]                               # all runs, without the optimum row
+        ref_rank <- sum(all_kge > gofd[ref_name, "KGE"], na.rm = TRUE) + 1
+        ref_kge <- sprintf(", KGE = %.2f, rank %d of %d", gofd[ref_name, "KGE"], ref_rank, sum(!is.na(all_kge)))
+      }
+      hl[[ref_name]] <- list(color = "#33a02c", label = sprintf("%s (reference%s)", ref_name, ref_kge))
+    }
+    if (!is.null(gofd)) {
+      cand <- setdiff(rownames(gofd)[-1], ref_name)            # first row is obs vs obs (optimum)
+      kge  <- setNames(gofd[cand, "KGE"], cand)
+      kge  <- kge[!is.na(kge)]
+      best <- head(names(kge)[order(kge, decreasing = TRUE)], 2) # KGE optimum is 1 (maximum)
+      cols <- c("#1f78b4", "#8c510a"); tags <- c("best KGE", "2nd best KGE")
+      for (k in seq_along(best))
+        hl[[best[k]]] <- list(color = cols[k], label = sprintf("%s (%s = %.2f)", best[k], tags[k], kge[best[k]]))
+    }
+
     dd <- dygraph(plot_data, main = sprintf("Discharge at outlet (main run: %s)", main_run),
                   ylab = "Discharge [m3/s]")
+    ## other series: distinct but desaturated, light colors (close to grey), thin lines
+    others <- setdiff(names(plot_data), names(hl))
+    others_col <- setNames(grDevices::hcl(h = seq(15, 375, length.out = length(others) + 1)[seq_along(others)],
+                                          c = 30, l = 75), others)
     for (nm in names(plot_data)) {
-      if (!is.null(obs_data) && nm %in% names(obs_data)) {
-        dd <- dySeries(dd, nm, color = "black", strokeWidth = 1.5)
-      } else if (endsWith(nm, paste0("_", main_run))) {
-        dd <- dySeries(dd, nm, strokeWidth = 2.5)
+      if (nm %in% names(hl)) {
+        dd <- dySeries(dd, nm, label = hl[[nm]]$label, color = hl[[nm]]$color,
+                       strokeWidth = if (nm == ref_name) 4 else 3)
+      } else if (!is.null(gofd)) {
+        dd <- dySeries(dd, nm, color = others_col[[nm]], strokeWidth = 1)
       }
     }
     ## connectSeparatedPoints: obs and sim may have different time steps (NA after merge)
