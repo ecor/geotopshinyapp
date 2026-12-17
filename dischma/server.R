@@ -170,7 +170,7 @@ function(input, output, session) {
   output$dd_checkpoint <- renderDygraph({checkpoints_timeseries()$dd})
   output$gof_checkpoint <- DT::renderDataTable({checkpoints_timeseries()$gof})
   output$scalar_par_table <- DT::renderDataTable({checkpoints_timeseries()$scal_par_t})
-  output$dd_checkpoint_profile <- renderDygraph({checkpoints_timeseries_profile()})
+  output$dd_checkpoint_profile <- renderUI({do.call(tagList, checkpoints_timeseries_profile())})
   output$dd_basin <- renderDygraph({basin_plot()})
   
   ## WEATHER  STATION AND CHACKPOINTS POPUP CODE
@@ -499,73 +499,86 @@ function(input, output, session) {
     ###
   })
   
-  # ## CHECK POINT  TIME SERIRES (SOIL PROFILE) DYNAMIC PLOT 
-  checkpoints_timeseries_profile <- reactive ({
-    
-    ## TO DO
+  # ## CONTROL POINT SOIL PROFILE: one dygraph per selected layer, one line per run
+  ## (run colors and widths as in the discharge panel)
+  checkpoints_timeseries_profile <- reactive({
+    validate(need(length(input$layerchkp) > 0, "Select at least one layer (control point)"))
     id <- sel$checkp
-    print(id)
-    level <- which(sprintf("check%03d",checkpoints$ID)==id)
-    clicked <- checkpoints[level,] ###meteo[] %>% filter(paste0("meteo_",nMeteovar)==id) ## MeteoStationCode==id) ##all_locs[all_locs$location_code0==id,][1,]
+    level <- which(sprintf("check%03d", checkpoints$ID) == id)
+    validate(need(length(level) == 1, "Control point not found"))
+    clicked <- checkpoints[level, ]
     checkpoint_profile_key <- variables_profile[[input$variablechkp]]$variable
-    
-    
-    #### ADD MULTI WPATH
-    wpaths_s <- c(input$wpaths,wpath) |> unique()
-    
-    
+    ## only the first max_profile_layers selected layers (depth order) are plotted
+    layers_sel <- sort(as.integer(input$layerchkp))
+    layers <- head(layers_sel, max_profile_layers)
+
+    wpaths_s <- c(input$wpaths, wpath) |> unique()
     names(wpaths_s) <- basename(wpaths_s)
-    ## COMMENTED by ecor on 2026 04 06
-    # if (!is.na(maxwpaths))  {
-    #   if (maxwpaths<length(wpaths_s)) wpaths_s <- wpaths_s[1:wpaths] 
-    # }
-    
-    checkpoint_data_all <- NULL
-    #####
+    main_run <- basename(wpath)
+
+    ## run styles from the discharge panel (KGE ranking); without discharge KGE only the reference is highlighted
+    styles <- tryCatch(discharge_plot()$styles, error = function(e) NULL)
+    if (is.null(styles)) styles <- run_styles(names(wpaths_s), main_run)
+
+    ## read the profile of each run once and keep the selected layers (runs without data are skipped)
+    prof <- list()
     for (it in names(wpaths_s)) {
-      wpath1 <- wpaths_s[it]
-      checkpoint_data <- get.geotop.inpts.keyword.value(checkpoint_profile_key,date_field=date_field_ckp,wpath=wpath1,data.frame=TRUE,
-                                                        level=level,tz=tz,ContinuousRecovery = maxcrec,formatter="%04d",zlayer.formatter="z%04d")
-      print(as.integer(input$layerchkp))
-      #####
-      checkpoint_data <- checkpoint_data[,as.integer(input$layerchkp),drop=FALSE]
-      names(checkpoint_data) <- paste(names(checkpoint_data),it,sep="_")
-      if (is.null(checkpoint_data_all)) {
-        checkpoint_data_all <- checkpoint_data
-      } else {
-        
-        checkpoint_data_all <- merge(checkpoint_data_all,checkpoint_data)
-        ##to do
-        
+      x <- tryCatch(get.geotop.inpts.keyword.value(checkpoint_profile_key, date_field = date_field_ckp, wpath = wpaths_s[it],
+                                                   data.frame = TRUE, level = level, tz = tz, ContinuousRecovery = maxcrec,
+                                                   formatter = "%04d", zlayer.formatter = "z%04d"),
+                    error = function(e) NULL)
+      if (is.null(x) || NCOL(x) < max(layers)) {
+        warning(sprintf("No soil profile data for run %s: skipped", it))
+        next
       }
+      prof[[it]] <- x[, layers, drop = FALSE]
     }
-    ### ### add observation time series .... 
-    if (input$obs_flags_ckps_profile) {
-      sim_ts_data <- merge(checkpoint_data_all,obspoint_data[,input$obspoints_variables,drop=FALSE])
-    } else {
-      
-      sim_ts_data <- checkpoint_data_all
+    validate(need(length(prof) > 0, "No soil profile data for the selected runs"))
+
+    ## observations of the control point (optional, only non-empty columns), shown in black in every plot
+    obs_data <- NULL
+    if (isTRUE(input$obs_flags_ckps_profile) && length(input$obspoints_variables) > 0) {
+      rr <- range(index(prof[[1]]))
+      obs_data <- tryCatch(get.geotop.inpts.keyword.value(obspoint_key, date_field = date_field_obs, wpath = wpath,
+                                                          data.frame = TRUE, level = level, tz = tz,
+                                                          ContinuousRecovery = maxcrec, start = rr[1], end = rr[2]),
+                           error = function(e) NULL)
+      vars <- intersect(input$obspoints_variables, names(obs_data))
+      if (length(vars) > 0) {
+        obs_data <- obs_data[, vars, drop = FALSE]
+        obs_data <- obs_data[, colSums(!is.na(coredata(obs_data))) > 0, drop = FALSE]
+        if (NCOL(obs_data) > 0) names(obs_data) <- paste(names(obs_data), "obs", sep = "_")
+      }
+      if (length(vars) == 0 || NCOL(obs_data) == 0) obs_data <- NULL
     }
-    
-    ## END add observation time series
-    #### END ADD MULTI PATH
-    
-    main <- sprintf("Variable %s  vs time at %s (%s) Elevation %s m ", input$variablechkp,clicked$CoordinatePointName,
-                    clicked$CoordinatePointID,clicked$CoordinatePointElevation)
-    
-    dd <- dygraph(sim_ts_data,main=main,ylab="Variable") %>% 
-      dyRangeSelector() %>% dyOptions(colors=colors_ts_z_point)
-    dd
-    
-    ######
-    
-    
-    
-    ######
+
+    layer_names <- names(prof[[1]])
+    plots <- lapply(seq_along(layers), function(j) {
+      zz <- do.call(merge, unname(lapply(prof, function(x) x[, j, drop = FALSE])))
+      zz <- zoo(matrix(coredata(zz), ncol = length(prof), dimnames = list(NULL, names(prof))), index(zz))  # one column per run
+      if (!is.null(obs_data)) zz <- merge(zz, obs_data)
+
+      main <- sprintf("%s - layer %s at %s (%s) Elevation %s m", input$variablechkp, layer_names[j],
+                      clicked$CoordinatePointName, clicked$CoordinatePointID, clicked$CoordinatePointElevation)
+      dd <- dygraph(zz, main = main, ylab = layer_names[j], group = "soil_profile", width = "100%", height = 350)
+      for (r in names(prof)) {
+        st <- styles[[r]]
+        if (is.null(st)) next
+        dd <- dySeries(dd, r, label = if (st$highlighted) sprintf("%s (%s)", r, st$tag) else r,
+                       color = if (st$highlighted) st$color else st$pastel, strokeWidth = st$width)
+      }
+      for (o in names(obs_data)) dd <- dySeries(dd, o, label = paste(o, "(observed)"), color = "black", strokeWidth = 3)
+      dd %>% dyRangeSelector(height = 20) %>%
+        dyOptions(drawGapEdgePoints = FALSE, connectSeparatedPoints = TRUE)
+    })
+    note <- if (length(layers_sel) > max_profile_layers)
+      helpText(sprintf("%d layers selected: only the first %d (%s) are shown.",
+                       length(layers_sel), max_profile_layers, paste(layer_names, collapse = ", ")))
+    c(list(note), plots)
   })
-  
-  
-  
+
+
+
   background_map <- reactive({
     north <- input$map2_bounds$north
     south <- input$map2_bounds$south
@@ -662,49 +675,38 @@ function(input, output, session) {
       }
     }
 
-    ## highlighted series (thick lines): observations (black), reference run (green, thicker),
-    ## two runs with the best KGE (blue, brown). Other series: thin, light desaturated colors when the GOF table exists.
-    hl <- list()
-    ref_name <- paste0(input$discharge_variables[1], "_", main_run)
-    if (!is.null(obs_data)) hl[[names(obs_data)[1]]] <- list(color = "black", label = paste(names(obs_data)[1], "(observed)"))
-    if (ref_name %in% names(plot_data)) {
-      ref_kge <- ""
-      if (!is.null(gofd) && ref_name %in% rownames(gofd) && !is.na(gofd[ref_name, "KGE"])) {
-        all_kge <- gofd[-1, "KGE"]                               # all runs, without the optimum row
-        ref_rank <- sum(all_kge > gofd[ref_name, "KGE"], na.rm = TRUE) + 1
-        ref_kge <- sprintf(", KGE = %.2f, rank %d of %d", gofd[ref_name, "KGE"], ref_rank, sum(!is.na(all_kge)))
-      }
-      hl[[ref_name]] <- list(color = "#33a02c", label = sprintf("%s (reference%s)", ref_name, ref_kge))
-    }
+    ## run styles (shared with the soil-profile plots), from the KGE of the first selected variable
+    var1 <- input$discharge_variables[1]
+    kge <- NULL
     if (!is.null(gofd)) {
-      cand <- setdiff(rownames(gofd)[-1], ref_name)            # first row is obs vs obs (optimum)
-      kge  <- setNames(gofd[cand, "KGE"], cand)
-      kge  <- kge[!is.na(kge)]
-      best <- head(names(kge)[order(kge, decreasing = TRUE)], 2) # KGE optimum is 1 (maximum)
-      cols <- c("#1f78b4", "#8c510a"); tags <- c("best KGE", "2nd best KGE")
-      for (k in seq_along(best))
-        hl[[best[k]]] <- list(color = cols[k], label = sprintf("%s (%s = %.2f)", best[k], tags[k], kge[best[k]]))
+      rr  <- rownames(gofd)[-1]                                    # first row is obs vs obs (optimum)
+      kge <- setNames(gofd[-1, "KGE"], substring(rr, nchar(var1) + 2))
     }
+    styles <- run_styles(names(wpaths_s), main_run, kge)
 
+    ## observations black; first variable of highlighted runs with the run color (thick); everything else light colors
     dd <- dygraph(plot_data, main = sprintf("Discharge at outlet (main run: %s)", main_run),
                   ylab = "Discharge [m3/s]")
-    ## other series: distinct but desaturated, light colors (close to grey), thin lines
-    others <- setdiff(names(plot_data), names(hl))
-    others_col <- setNames(grDevices::hcl(h = seq(15, 375, length.out = length(others) + 1)[seq_along(others)],
-                                          c = 30, l = 75), others)
     for (nm in names(plot_data)) {
-      if (nm %in% names(hl)) {
-        dd <- dySeries(dd, nm, label = hl[[nm]]$label, color = hl[[nm]]$color,
-                       strokeWidth = if (nm == ref_name) 4 else 3)
-      } else if (!is.null(gofd)) {
-        dd <- dySeries(dd, nm, color = others_col[[nm]], strokeWidth = 1)
+      if (!is.null(obs_data) && nm %in% names(obs_data)) {
+        dd <- dySeries(dd, nm, label = paste(nm, "(observed)"), color = "black", strokeWidth = 3)
+        next
+      }
+      v   <- input$discharge_variables[startsWith(nm, paste0(input$discharge_variables, "_"))][1]
+      run <- substring(nm, nchar(v) + 2)
+      st  <- styles[[run]]
+      if (is.null(st)) next
+      if (v == var1 && st$highlighted) {
+        dd <- dySeries(dd, nm, label = sprintf("%s (%s)", nm, st$tag), color = st$color, strokeWidth = st$width)
+      } else {
+        dd <- dySeries(dd, nm, color = st$pastel, strokeWidth = 1)
       }
     }
     ## connectSeparatedPoints: obs and sim may have different time steps (NA after merge)
     dd <- dd %>% dyRangeSelector() %>%
       dyOptions(drawGapEdgePoints = FALSE, connectSeparatedPoints = TRUE, colors = colors_ts_discharge)
 
-    list(dd = dd, gof = gofd)
+    list(dd = dd, gof = gofd, styles = styles)
   })
   basin_plot <- reactive({
     basin_data <- get.geotop.inpts.keyword.value(basin_keyword,date_field=date_field_basin,wpath=wpath,data.frame=TRUE,start_date=input$time0,
