@@ -84,15 +84,19 @@ function(input, output, session) {
     args$when <- input$time
     args$zlayer.formatter <- "z%04d"
     print(args)
-    outvar <- try(do.call(what=fun_name,args=args),silent=TRUE)
-    if (class(outvar) %in% c("RasterBrick","RasterStack","RasterLayer")) {
-      
-      add_outvar <- TRUE
-    } else {
-      
-      add_outvar <- FALSE
-      
+    ## rasters of the main run and of the selected secondary runs: one selectable map layer per run
+    runs_w <- c(wpath, input$wpaths) |> unique()
+    names(runs_w) <- basename(runs_w)
+    main_run <- basename(wpath)
+    rasters <- list()
+    for (it in names(runs_w)) {
+      args_it <- args
+      args_it$wpath <- runs_w[[it]]
+      r <- try(do.call(what = fun_name, args = args_it), silent = TRUE)
+      if (inherits(r, c("RasterBrick", "RasterStack", "RasterLayer"))) rasters[[it]] <- r
     }
+    add_outvar <- length(rasters) > 0
+    outvar <- if (main_run %in% names(rasters)) rasters[[main_run]] else if (add_outvar) rasters[[1]] else NULL
     
     ## control 
     outleaf <- leafletProxy("map2") %>% addProviderTiles(input$basemap) 
@@ -106,7 +110,8 @@ function(input, output, session) {
     ###str(args_legend)
     
     if (is.null(args_legend$colors) & is.null(args_legend$pal)) {
-      args_legend$values <-  values(outvar)
+      ## common color scale for all runs, so that the same color means the same value on every run layer
+      args_legend$values <- unlist(lapply(rasters, function(r) as.vector(values(r))))
       args_legend$pal <- colorNumeric("OrRd",args_legend$values)
       
       #    args_legend$colors <- rgb(t(col2rgb(palette())) / 255)
@@ -124,7 +129,22 @@ function(input, output, session) {
     sel$raster <- if (add_outvar) outvar else NULL
     sel$layer  <- input_layer
     outleaf <- outleaf %>% removeControl(layerId=args_legend$layerId) %>% removeControl(layerId="meteostations")
-    if (add_outvar)outleaf <- outleaf %>% addRasterImage(outvar[[input_layer]],opacity=0.7,colors=args_legend$pal,method="ngb")
+    ## one base layer per run (reference first); only one is visible at a time, chosen in the layers control.
+    ## clearImages() also removes the images of the previous update, which were piling up in the browser.
+    outleaf <- outleaf %>% clearImages()
+    if (add_outvar) {
+      ord <- order(names(rasters) != main_run)
+      run_groups <- ifelse(names(rasters) == main_run, paste(names(rasters), "(reference)"), names(rasters))[ord]
+      for (k in seq_along(ord))
+        outleaf <- outleaf %>% addRasterImage(rasters[[ord[k]]][[input_layer]], opacity = 0.7, colors = args_legend$pal,
+                                              method = "ngb", group = run_groups[k])
+      ## keep the run the user was looking at (if still available), otherwise show the reference run
+      shown <- intersect(isolate(input$map2_groups), run_groups)
+      shown <- if (length(shown) > 0) shown[1] else run_groups[1]
+      outleaf <- outleaf %>%
+        addLayersControl(baseGroups = run_groups, options = layersControlOptions(collapsed = FALSE)) %>%
+        hideGroup(setdiff(run_groups, shown)) %>% showGroup(shown)
+    }
     args_legend$map <- outleaf
     
     if (is.null(args_legend$title)) {
