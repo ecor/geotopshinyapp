@@ -27,6 +27,7 @@ function(input, output, session) {
   sel <- reactiveValues(
     meteo  = paste0("meteo_", meteo$MeteoStationCode[min(5, nrow(meteo))]), ## last clicked meteo station
     checkp = sprintf("check%03d", checkPointDefault),                        ## last clicked control point (default from geotop.shiny.inpts)
+    rasters = NULL, ## all run rasters shown on the map (one layer per run)
     raster = NULL,                                                           ## last raster loaded in geotop_map()
     layer  = 1                                                               ## displayed layer
   )
@@ -127,6 +128,11 @@ function(input, output, session) {
       input_layer <- as.numeric(input$layer)
     }  
     sel$raster <- if (add_outvar) outvar else NULL
+    ## all run rasters, named as their map layers (used by map_click to show the values of every run)
+    sel$rasters <- if (add_outvar) {
+      ordr <- order(names(rasters) != main_run)
+      setNames(rasters[ordr], ifelse(names(rasters) == main_run, paste(names(rasters), "(reference)"), names(rasters))[ordr])
+    } else NULL
     sel$layer  <- input_layer
     outleaf <- outleaf %>% removeControl(layerId=args_legend$layerId) %>% removeControl(layerId="meteostations")
     ## one base layer per run (reference first); only one is visible at a time, chosen in the layers control.
@@ -756,15 +762,19 @@ function(input, output, session) {
     ##  isolate({
     print(event)
     id <- event$id
-    req(sel$raster)
-    rr <- sel$raster[[sel$layer]]
-    
-    ## 20240309 TO DEVELOP
+    req(sel$rasters)
+    ## value of the clicked cell for every run; the run shown on the map is in bold
+    rr <- sel$rasters[[1]][[sel$layer]]
     xy <- st_point(unlist(event[c("lng","lat")])) %>% st_sfc(crs=4326) %>% st_transform(crs=crs(rr)) %>% st_coordinates()
-    ival <- cellFromXY(rr,xy)
-    val <- rr[ival]
-    ## popup <- paste(paste0(names(event),unlist(event),sep="_"),collapse="; ")
-    popup <- sprintf("value: %s",as.character(val))
+    ival <- cellFromXY(rr, xy)
+    shown <- intersect(isolate(input$map2_groups), names(sel$rasters))
+    vals <- vapply(sel$rasters, function(r) as.numeric(r[[sel$layer]][ival]), numeric(1))
+    rows <- sprintf("<tr><td>%s%s%s</td><td style='text-align:right;padding-left:8px'>%s%s%s</td></tr>",
+                    ifelse(names(vals) %in% shown, "<b>", ""), names(vals), ifelse(names(vals) %in% shown, "</b>", ""),
+                    ifelse(names(vals) %in% shown, "<b>", ""), trimws(formatC(vals, digits = 4, format = "g")),
+                    ifelse(names(vals) %in% shown, "</b>", ""))
+    popup <- sprintf("<b>%s</b> - %s<br>%s<table>%s</table>",
+                     input$variable, names(rr), format(input$time), paste(rows, collapse = ""))
     outleaf <- leafletProxy("map2") %>% clearPopups() %>% addPopups(lng=event$lng,lat=event$lat,popup=popup) ###lng=coords0$lng,lat=coords0$lat
     
     
