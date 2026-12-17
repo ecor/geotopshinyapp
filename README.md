@@ -1,5 +1,11 @@
 # geotopshinyapp
 
+<p align="center">
+  <a href="https://github.com/ecor/geotopbricks"><img src="https://raw.githubusercontent.com/ecor/geotopbricks/master/inst/sticker/sticker_geotopbricks_v1.png" alt="geotopbricks logo" height="180"/></a>
+  &nbsp;&nbsp;
+  <a href="https://github.com/ecor/geotopbricks"><img src="https://raw.githubusercontent.com/ecor/geotopbricks/master/inst/sticker/sticker_geotopbricks_v2_.png" alt="geotopbricks logo" height="180"/></a>
+</p>
+
 An R/Shiny app to explore the results of **[GEOtop](http://www.geotop.org)** hydrological simulations: distributed maps, weather forcings, point and soil-profile time series, discharge at the outlet and basin-averaged variables. It is built to **compare many runs of the same set-up** (e.g. a calibration or sensitivity analysis): a *reference* run and a set of *secondary* runs are shown together, with goodness-of-fit (GOF) scores against observations.
 
 The app reads the GEOtop input/output files directly through the R package [geotopbricks](https://github.com/ecor/geotopbricks): no pre-processing or database is needed.
