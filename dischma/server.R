@@ -27,6 +27,7 @@ function(input, output, session) {
   sel <- reactiveValues(
     meteo  = paste0("meteo_", meteo$MeteoStationCode[min(5, nrow(meteo))]), ## last clicked meteo station
     checkp = sprintf("check%03d", checkPointDefault),                        ## last clicked control point (default from geotop.shiny.inpts)
+    rasters = NULL, ## all run rasters shown on the map (one layer per run)
     raster = NULL,                                                           ## last raster loaded in geotop_map()
     layer  = 1                                                               ## displayed layer
   )
@@ -84,15 +85,19 @@ function(input, output, session) {
     args$when <- input$time
     args$zlayer.formatter <- "z%04d"
     print(args)
-    outvar <- try(do.call(what=fun_name,args=args),silent=TRUE)
-    if (class(outvar) %in% c("RasterBrick","RasterStack","RasterLayer")) {
-      
-      add_outvar <- TRUE
-    } else {
-      
-      add_outvar <- FALSE
-      
+    ## rasters of the main run and of the selected secondary runs: one selectable map layer per run
+    runs_w <- c(wpath, input$wpaths) |> unique()
+    names(runs_w) <- basename(runs_w)
+    main_run <- basename(wpath)
+    rasters <- list()
+    for (it in names(runs_w)) {
+      args_it <- args
+      args_it$wpath <- runs_w[[it]]
+      r <- try(do.call(what = fun_name, args = args_it), silent = TRUE)
+      if (inherits(r, c("RasterBrick", "RasterStack", "RasterLayer"))) rasters[[it]] <- r
     }
+    add_outvar <- length(rasters) > 0
+    outvar <- if (main_run %in% names(rasters)) rasters[[main_run]] else if (add_outvar) rasters[[1]] else NULL
     
     ## control 
     outleaf <- leafletProxy("map2") %>% addProviderTiles(input$basemap) 
@@ -106,7 +111,8 @@ function(input, output, session) {
     ###str(args_legend)
     
     if (is.null(args_legend$colors) & is.null(args_legend$pal)) {
-      args_legend$values <-  values(outvar)
+      ## common color scale for all runs, so that the same color means the same value on every run layer
+      args_legend$values <- unlist(lapply(rasters, function(r) as.vector(values(r))))
       args_legend$pal <- colorNumeric("OrRd",args_legend$values)
       
       #    args_legend$colors <- rgb(t(col2rgb(palette())) / 255)
@@ -122,9 +128,29 @@ function(input, output, session) {
       input_layer <- as.numeric(input$layer)
     }  
     sel$raster <- if (add_outvar) outvar else NULL
+    ## all run rasters, named as their map layers (used by map_click to show the values of every run)
+    sel$rasters <- if (add_outvar) {
+      ordr <- order(names(rasters) != main_run)
+      setNames(rasters[ordr], ifelse(names(rasters) == main_run, paste(names(rasters), "(reference)"), names(rasters))[ordr])
+    } else NULL
     sel$layer  <- input_layer
     outleaf <- outleaf %>% removeControl(layerId=args_legend$layerId) %>% removeControl(layerId="meteostations")
-    if (add_outvar)outleaf <- outleaf %>% addRasterImage(outvar[[input_layer]],opacity=0.7,colors=args_legend$pal,method="ngb")
+    ## one base layer per run (reference first); only one is visible at a time, chosen in the layers control.
+    ## clearImages() also removes the images of the previous update, which were piling up in the browser.
+    outleaf <- outleaf %>% clearImages()
+    if (add_outvar) {
+      ord <- order(names(rasters) != main_run)
+      run_groups <- ifelse(names(rasters) == main_run, paste(names(rasters), "(reference)"), names(rasters))[ord]
+      for (k in seq_along(ord))
+        outleaf <- outleaf %>% addRasterImage(rasters[[ord[k]]][[input_layer]], opacity = 0.7, colors = args_legend$pal,
+                                              method = "ngb", group = run_groups[k])
+      ## keep the run the user was looking at (if still available), otherwise show the reference run
+      shown <- intersect(isolate(input$map2_groups), run_groups)
+      shown <- if (length(shown) > 0) shown[1] else run_groups[1]
+      outleaf <- outleaf %>%
+        addLayersControl(baseGroups = run_groups, options = layersControlOptions(collapsed = FALSE)) %>%
+        hideGroup(setdiff(run_groups, shown)) %>% showGroup(shown)
+    }
     args_legend$map <- outleaf
     
     if (is.null(args_legend$title)) {
@@ -736,15 +762,19 @@ function(input, output, session) {
     ##  isolate({
     print(event)
     id <- event$id
-    req(sel$raster)
-    rr <- sel$raster[[sel$layer]]
-    
-    ## 20240309 TO DEVELOP
+    req(sel$rasters)
+    ## value of the clicked cell for every run; the run shown on the map is in bold
+    rr <- sel$rasters[[1]][[sel$layer]]
     xy <- st_point(unlist(event[c("lng","lat")])) %>% st_sfc(crs=4326) %>% st_transform(crs=crs(rr)) %>% st_coordinates()
-    ival <- cellFromXY(rr,xy)
-    val <- rr[ival]
-    ## popup <- paste(paste0(names(event),unlist(event),sep="_"),collapse="; ")
-    popup <- sprintf("value: %s",as.character(val))
+    ival <- cellFromXY(rr, xy)
+    shown <- intersect(isolate(input$map2_groups), names(sel$rasters))
+    vals <- vapply(sel$rasters, function(r) as.numeric(r[[sel$layer]][ival]), numeric(1))
+    rows <- sprintf("<tr><td>%s%s%s</td><td style='text-align:right;padding-left:8px'>%s%s%s</td></tr>",
+                    ifelse(names(vals) %in% shown, "<b>", ""), names(vals), ifelse(names(vals) %in% shown, "</b>", ""),
+                    ifelse(names(vals) %in% shown, "<b>", ""), trimws(formatC(vals, digits = 4, format = "g")),
+                    ifelse(names(vals) %in% shown, "</b>", ""))
+    popup <- sprintf("<b>%s</b> - %s<br>%s<table>%s</table>",
+                     input$variable, names(rr), format(input$time), paste(rows, collapse = ""))
     outleaf <- leafletProxy("map2") %>% clearPopups() %>% addPopups(lng=event$lng,lat=event$lat,popup=popup) ###lng=coords0$lng,lat=coords0$lat
     
     
