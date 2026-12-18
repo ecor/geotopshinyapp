@@ -22,6 +22,65 @@ library(dygraphs)
 library(zoo)
 library(hydroGOF)
 
+## Output-interval keyword (Output*Maps) of each GEOtop output map keyword (GEOtop 3.0, src/geotop/output.cc).
+## Newer geotopbricks versions export the same function: in that case the package one is used.
+if (!exists("geotop_output_mapfile_timestep_keyword", mode = "function")) {
+  geotop_output_mapfile_timestep_keyword <- function(x = NULL, default = "OutputSoilMaps") {
+    table <- c(
+      SoilTempTensorFile                   = "OutputSoilMaps",
+      SoilAveragedTempTensorFile           = "OutputSoilMaps",
+      SoilLiqContentTensorFile             = "OutputSoilMaps",
+      SoilAveragedLiqContentTensorFile     = "OutputSoilMaps",
+      SoilIceContentTensorFile             = "OutputSoilMaps",
+      SoilAveragedIceContentTensorFile     = "OutputSoilMaps",
+      SoilLiqWaterPressTensorFile          = "OutputSoilMaps",
+      SoilTotWaterPressTensorFile          = "OutputSoilMaps",
+      FirstSoilLayerTempMapFile            = "OutputSoilMaps",
+      FirstSoilLayerAveragedTempMapFile    = "OutputSoilMaps",
+      FirstSoilLayerLiqContentMapFile      = "OutputSoilMaps",
+      FirstSoilLayerIceContentMapFile      = "OutputSoilMaps",
+      LandSurfaceWaterDepthMapFile         = "OutputSoilMaps",
+      ChannelSurfaceWaterDepthMapFile      = "OutputSoilMaps",
+      NetRadiationMapFile                  = "OutputSurfEBALMaps",
+      InLongwaveRadiationMapFile           = "OutputSurfEBALMaps",
+      NetLongwaveRadiationMapFile          = "OutputSurfEBALMaps",
+      NetShortwaveRadiationMapFile         = "OutputSurfEBALMaps",
+      InShortwaveRadiationMapFile          = "OutputSurfEBALMaps",
+      DirectInShortwaveRadiationMapFile    = "OutputSurfEBALMaps",
+      ShadowFractionTimeMapFile            = "OutputSurfEBALMaps",
+      SurfaceHeatFluxMapFile               = "OutputSurfEBALMaps",
+      SurfaceSensibleHeatFluxMapFile       = "OutputSurfEBALMaps",
+      SurfaceLatentHeatFluxMapFile         = "OutputSurfEBALMaps",
+      SurfaceTempMapFile                   = "OutputSurfEBALMaps",
+      PrecipitationMapFile                 = "OutputMeteoMaps",
+      CanopyInterceptedWaterMapFile        = "OutputVegetationMaps",
+      SnowDepthMapFile                     = "OutputSnowMaps",
+      GlacierDepthMapFile                  = "OutputGlacierMaps",
+      SnowMeltedMapFile                    = "OutputSnowMaps",
+      SnowSublMapFile                      = "OutputSnowMaps",
+      GlacierMeltedMapFile                 = "OutputGlacierMaps",
+      GlacierSublimatedMapFile             = "OutputGlacierMaps",
+      AirTempMapFile                       = "OutputMeteoMaps",
+      WindSpeedMapFile                     = "OutputMeteoMaps",
+      WindDirMapFile                       = "OutputMeteoMaps",
+      RelHumMapFile                        = "OutputMeteoMaps",
+      SWEMapFile                           = "OutputSnowMaps",
+      GlacierWaterEqMapFile                = "OutputGlacierMaps",
+      SnowDurationMapFile                  = "OutputSnowMaps",
+      ThawedSoilDepthMapFile               = "OutputSoilMaps",
+      ThawedSoilDepthFromAboveMapFile      = "OutputSoilMaps",
+      WaterTableDepthMapFile               = "OutputSoilMaps",
+      WaterTableDepthFromAboveMapFile      = "OutputSoilMaps",
+      NetPrecipitationMapFile              = "OutputSoilMaps",
+      EvapotranspirationFromSoilMapFile    = "OutputSoilMaps"
+    )
+    if (is.null(x)) return(table)
+    out <- unname(table[x])
+    out[is.na(out)] <- default
+    out
+  }
+}
+
 inpts.shiny.file="geotop.shiny.inpts"
 
 
@@ -122,19 +181,19 @@ variables  <- list(
   
   ##
   ## SEE geotopbricks::brickFromOutputSoil3DTensor
-  Liquid_Soil_Water_content=list(brickFromOutputSoil3DTensor=list(x="SoilLiqContentTensorFile",one.layer=FALSE,timestep = "OutputSoilMaps"), addLegend=list(pal=pal_theta,values=val_theta)),
-  Solid_Soil_Water_content=list(brickFromOutputSoil3DTensor=list(x="SoilIceContentTensorFile",one.layer=FALSE,timestep = "OutputSoilMaps"),addLegend=list(pal=pal_theta,values=val_theta)),
-  Total_Soil_Water_pressure=list(brickFromOutputSoil3DTensor=list(x="SoilTotWaterPressTensorFile",one.layer=FALSE,timestep = "OutputSoilMaps"), addLegend=list(pal=pal_psi,values=val_psi)),  
-  Liquid_Soil_Water_pressure=list(brickFromOutputSoil3DTensor=list(x="SoilLiqWaterPressTensorFile",one.layer=FALSE,timestep = "OutputSoilMaps"),addLegend=list(pal=pal_psi,values=val_psi)),   
-  Soil_Averaged_Temperature=list(brickFromOutputSoil3DTensor=list(x="SoilAveragedTempTensorFile",one.layer=FALSE,timestep = "OutputSoilMaps"),addLegend=list(pal=pal_temp,values=val_temp)),
+  Liquid_Soil_Water_content=list(brickFromOutputSoil3DTensor=list(x="SoilLiqContentTensorFile",one.layer=FALSE), addLegend=list(pal=pal_theta,values=val_theta)),
+  Solid_Soil_Water_content=list(brickFromOutputSoil3DTensor=list(x="SoilIceContentTensorFile",one.layer=FALSE),addLegend=list(pal=pal_theta,values=val_theta)),
+  Total_Soil_Water_pressure=list(brickFromOutputSoil3DTensor=list(x="SoilTotWaterPressTensorFile",one.layer=FALSE), addLegend=list(pal=pal_psi,values=val_psi)),  
+  Liquid_Soil_Water_pressure=list(brickFromOutputSoil3DTensor=list(x="SoilLiqWaterPressTensorFile",one.layer=FALSE),addLegend=list(pal=pal_psi,values=val_psi)),   
+  Soil_Averaged_Temperature=list(brickFromOutputSoil3DTensor=list(x="SoilAveragedTempTensorFile",one.layer=FALSE),addLegend=list(pal=pal_temp,values=val_temp)),
   
  
  ## TO DO 
  
  # ! SNOW
-  SWEMapFile=list(brickFromOutputSoil3DTensor=list(x="SWEMapFile",one.layer=TRUE,timestep="OutputSnowMaps"),addLegend=list(pal=pal_snow,values=val_snow)), ####= "output-maps/SWE"
-  SnowDepthMapFile=list(brickFromOutputSoil3DTensor=list(x="SnowDepthMapFile",one.layer=TRUE,timestep="OutputSnowMaps"),addLegend=list(pal=pal_snow,values=val_snow)), #########=list(x="SnowDepthMapFile,one.layer=TRUE,timestep="OutputSnowMaps")  ###### = "output-maps/snowdepth"
-  SnowMeltedMapFile=list(brickFromOutputSoil3DTensor=list(x="SnowMeltedMapFile",one.layer=TRUE,timestep="OutputSnowMaps"),addLegend=list(pal=pal_snow,values=val_snow)), #############  #SnowMeltedMapFile=list(x="SnowMeltedMapFile= "output-maps/snowmelt"
+  SWEMapFile=list(brickFromOutputSoil3DTensor=list(x="SWEMapFile",one.layer=TRUE),addLegend=list(pal=pal_snow,values=val_snow)), ####= "output-maps/SWE"
+  SnowDepthMapFile=list(brickFromOutputSoil3DTensor=list(x="SnowDepthMapFile",one.layer=TRUE),addLegend=list(pal=pal_snow,values=val_snow)), #########=list(x="SnowDepthMapFile,one.layer=TRUE)  ###### = "output-maps/snowdepth"
+  SnowMeltedMapFile=list(brickFromOutputSoil3DTensor=list(x="SnowMeltedMapFile",one.layer=TRUE),addLegend=list(pal=pal_snow,values=val_snow)), #############  #SnowMeltedMapFile=list(x="SnowMeltedMapFile= "output-maps/snowmelt"
  # 
  # ! SURFACE
  # NetShortwaveRadiationMapFile = "output-maps/SWnet"
@@ -145,11 +204,11 @@ variables  <- list(
  
  
   ## TO DO :
- NetShortwaveRadiationMapFile=list(brickFromOutputSoil3DTensor=list(x="NetShortwaveRadiationMapFile",one.layer=TRUE,timestep=24),addLegend=list(pal=pal_rad,values=val_rad)),
- InShortwaveRadiationMapFile=list(brickFromOutputSoil3DTensor=list(x="InShortwaveRadiationMapFile",one.layer=TRUE,timestep=24),addLegend=list(pal=pal_rad,values=val_rad)),
- NetLongwaveRadiationMapFile=list(brickFromOutputSoil3DTensor=list(x="NetLongwaveRadiationMapFile",one.layer=TRUE,timestep=24),addLegend=list(pal=pal_rad,values=val_rad)),
- InLongwaveRadiationMapFile=list(brickFromOutputSoil3DTensor=list(x="InLongwaveRadiationMapFile",one.layer=TRUE,timestep=24),addLegend=list(pal=pal_rad,values=val_rad)),
- NetRadiationMapFile=list(brickFromOutputSoil3DTensor=list(x="NetRadiationMapFile",one.layer=TRUE,timestep=24),addLegend=list(pal=pal_rad,values=val_rad)),
+ NetShortwaveRadiationMapFile=list(brickFromOutputSoil3DTensor=list(x="NetShortwaveRadiationMapFile",one.layer=TRUE),addLegend=list(pal=pal_rad,values=val_rad)),
+ InShortwaveRadiationMapFile=list(brickFromOutputSoil3DTensor=list(x="InShortwaveRadiationMapFile",one.layer=TRUE),addLegend=list(pal=pal_rad,values=val_rad)),
+ NetLongwaveRadiationMapFile=list(brickFromOutputSoil3DTensor=list(x="NetLongwaveRadiationMapFile",one.layer=TRUE),addLegend=list(pal=pal_rad,values=val_rad)),
+ InLongwaveRadiationMapFile=list(brickFromOutputSoil3DTensor=list(x="InLongwaveRadiationMapFile",one.layer=TRUE),addLegend=list(pal=pal_rad,values=val_rad)),
+ NetRadiationMapFile=list(brickFromOutputSoil3DTensor=list(x="NetRadiationMapFile",one.layer=TRUE),addLegend=list(pal=pal_rad,values=val_rad)),
  ###
  # SurfaceHeatFluxMapFile = "output-maps/EB"
  # SurfaceSensibleHeatFluxMapFile = "output-maps/H"
@@ -157,27 +216,49 @@ variables  <- list(
  # EvapotranspirationFromSoilMapFile = "output-maps/ET"
  # 
  
- EvapotranspirationFromSoilMapFile=list(brickFromOutputSoil3DTensor=list(x="EvapotranspirationFromSoilMapFile",one.layer=TRUE,timestep="OutputMeteoMaps"),addLegend=list(pal=pal_et,values=val_et)),
- SurfaceHeatFluxMapFile=list(brickFromOutputSoil3DTensor=list(x="SurfaceHeatFluxMapFile",one.layer=TRUE,timestep="OutputMeteoMaps"),addLegend=list(pal=pal_rad,values=val_rad)),
- SurfaceSensibleHeatFluxMapFile=list(brickFromOutputSoil3DTensor=list(x="SurfaceSensibleHeatFluxMapFile",one.layer=TRUE,timestep="OutputMeteoMaps"),addLegend=list(pal=pal_rad,values=val_rad)),
- SurfaceLatentHeatFluxMapFile=list(brickFromOutputSoil3DTensor=list(x="SurfaceLatentHeatFluxMapFile",one.layer=TRUE,timestep="OutputMeteoMaps"),addLegend=list(pal=pal_rad,values=val_rad)),
+ EvapotranspirationFromSoilMapFile=list(brickFromOutputSoil3DTensor=list(x="EvapotranspirationFromSoilMapFile",one.layer=TRUE),addLegend=list(pal=pal_et,values=val_et)),
+ SurfaceHeatFluxMapFile=list(brickFromOutputSoil3DTensor=list(x="SurfaceHeatFluxMapFile",one.layer=TRUE),addLegend=list(pal=pal_rad,values=val_rad)),
+ SurfaceSensibleHeatFluxMapFile=list(brickFromOutputSoil3DTensor=list(x="SurfaceSensibleHeatFluxMapFile",one.layer=TRUE),addLegend=list(pal=pal_rad,values=val_rad)),
+ SurfaceLatentHeatFluxMapFile=list(brickFromOutputSoil3DTensor=list(x="SurfaceLatentHeatFluxMapFile",one.layer=TRUE),addLegend=list(pal=pal_rad,values=val_rad)),
  
  # ! METEO
  # PrecipitationMapFile = "output-maps/Prec"
  # NetPrecipitationFile = "output-maps/Pnet" MISSING ? 
  # AirTempMapFile = "output-maps/Ta"
  ##OutputMeteoMaps
- AirTempMapFile=list(brickFromOutputSoil3DTensor=list(x="AirTempMapFile",one.layer=TRUE,timestep="OutputMeteoMaps"),addLegend=list(pal=pal_temp,values=val_temp)),
- NetPrecipitationFile=list(brickFromOutputSoil3DTensor=list(x="NetPrecipitationFile",one.layer=TRUE,timestep="OutputMeteoMaps"),addLegend=list(pal=pal_iprec,values=val_iprec)),
- PrecipitationMapFileTOTAL=list(brickFromOutputSoil3DTensor=list(x="PrecipitationMapFile",secondary.suffix="TOTAL",one.layer=TRUE,timestep="OutputMeteoMaps"),addLegend=list(pal=pal_iprec,values=val_iprec)),
- PrecipitationMapFileSNOW=list(brickFromOutputSoil3DTensor=list(x="PrecipitationMapFile",secondary.suffix="SNOW",one.layer=TRUE,timestep="OutputMeteoMaps"),addLegend=list(pal=pal_iprec,values=val_iprec))
+ AirTempMapFile=list(brickFromOutputSoil3DTensor=list(x="AirTempMapFile",one.layer=TRUE),addLegend=list(pal=pal_temp,values=val_temp)),
+ NetPrecipitationMapFile=list(brickFromOutputSoil3DTensor=list(x="NetPrecipitationMapFile",one.layer=TRUE),addLegend=list(pal=pal_iprec,values=val_iprec)),
+ PrecipitationMapFileTOTAL=list(brickFromOutputSoil3DTensor=list(x="PrecipitationMapFile",secondary.suffix="TOTAL",one.layer=TRUE),addLegend=list(pal=pal_iprec,values=val_iprec)),
+ PrecipitationMapFileSNOW=list(brickFromOutputSoil3DTensor=list(x="PrecipitationMapFile",secondary.suffix="SNOW",one.layer=TRUE),addLegend=list(pal=pal_iprec,values=val_iprec))
  
-### SnowMeltedMapFile=list(brickFromOutputSoil3DTensor=list(x="SnowMeltedMapFile",one.layer=TRUE,timestep="OutputSnowMaps"),addLegend=list(pal=pal_snow,values=val_snow))
+### SnowMeltedMapFile=list(brickFromOutputSoil3DTensor=list(x="SnowMeltedMapFile",one.layer=TRUE),addLegend=list(pal=pal_snow,values=val_snow))
  
  
 )
 
+## timestep of each map: the output-interval keyword of its GEOtop keyword (e.g. OutputSnowMaps for SnowDepthMapFile)
+for (iv in names(variables)) {
+  if (is.null(variables[[iv]]$brickFromOutputSoil3DTensor$timestep))
+    variables[[iv]]$brickFromOutputSoil3DTensor$timestep <-
+      geotop_output_mapfile_timestep_keyword(variables[[iv]]$brickFromOutputSoil3DTensor$x)
+  ## 2D maps have one layer: avoids reading SoilLayerThicknesses (and its warning)
+  if (isTRUE(variables[[iv]]$brickFromOutputSoil3DTensor$one.layer) && is.null(variables[[iv]]$brickFromOutputSoil3DTensor$layers))
+    variables[[iv]]$brickFromOutputSoil3DTensor$layers <- 1
+}
+
+## keep only the maps that GEOtop writes, i.e. whose keyword has a value in the reference run's geotop.inpts
+declared_kw <- tryCatch(declared.geotop.inpts.keywords(wpath = wpath), error = function(e) NULL)
+if (!is.null(declared_kw) && nrow(declared_kw) > 0) {
+  declared_kw <- declared_kw$Keyword[!is.na(declared_kw$Value) & nzchar(trimws(declared_kw$Value))]
+  is_declared <- vapply(variables, function(v) v$brickFromOutputSoil3DTensor$x %in% declared_kw, logical(1))
+  if (any(!is_declared))
+    message("Map variables not available (keyword without value in geotop.inpts): ",
+            paste(names(variables)[!is_declared], collapse = ", "))
+  if (any(is_declared)) variables <- variables[is_declared]
+}
+
 variable_default <- "Total_Soil_Water_pressure" ####"SnowDepthMapFile" ##"Total_Soil_Water_pressure"## replaced for LWF exemples
+if (!(variable_default %in% names(variables))) variable_default <- names(variables)[1]
 # ### VARIABLE SOIL PROFILE 
 # SoilTempProfileFile="output-tabs/soiltemp"
 # SoilLiqContentProfileFile = "output-tabs/thetaliq" 
