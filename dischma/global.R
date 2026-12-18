@@ -241,9 +241,24 @@ for (iv in names(variables)) {
   if (is.null(variables[[iv]]$brickFromOutputSoil3DTensor$timestep))
     variables[[iv]]$brickFromOutputSoil3DTensor$timestep <-
       geotop_output_mapfile_timestep_keyword(variables[[iv]]$brickFromOutputSoil3DTensor$x)
+  ## 2D maps have one layer: avoids reading SoilLayerThicknesses (and its warning)
+  if (isTRUE(variables[[iv]]$brickFromOutputSoil3DTensor$one.layer) && is.null(variables[[iv]]$brickFromOutputSoil3DTensor$layers))
+    variables[[iv]]$brickFromOutputSoil3DTensor$layers <- 1
+}
+
+## keep only the maps that GEOtop writes, i.e. whose keyword has a value in the reference run's geotop.inpts
+declared_kw <- tryCatch(declared.geotop.inpts.keywords(wpath = wpath), error = function(e) NULL)
+if (!is.null(declared_kw) && nrow(declared_kw) > 0) {
+  declared_kw <- declared_kw$Keyword[!is.na(declared_kw$Value) & nzchar(trimws(declared_kw$Value))]
+  is_declared <- vapply(variables, function(v) v$brickFromOutputSoil3DTensor$x %in% declared_kw, logical(1))
+  if (any(!is_declared))
+    message("Map variables not available (keyword without value in geotop.inpts): ",
+            paste(names(variables)[!is_declared], collapse = ", "))
+  if (any(is_declared)) variables <- variables[is_declared]
 }
 
 variable_default <- "Total_Soil_Water_pressure" ####"SnowDepthMapFile" ##"Total_Soil_Water_pressure"## replaced for LWF exemples
+if (!(variable_default %in% names(variables))) variable_default <- names(variables)[1]
 # ### VARIABLE SOIL PROFILE 
 # SoilTempProfileFile="output-tabs/soiltemp"
 # SoilLiqContentProfileFile = "output-tabs/thetaliq" 
