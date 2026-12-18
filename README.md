@@ -16,7 +16,7 @@ The repository currently contains one case study, **`dischma/`** (Dischma catchm
 
 | Tab | Content |
 |---|---|
-| **Results** | Leaflet map of a distributed output (soil water content / pressure / temperature, snow, radiation, energy fluxes, ET, precipitation…) at a chosen time and soil layer. Every selected run is a map layer, selectable in the layers control (one visible at a time, common color scale). Clicking a cell shows its value for every run. Weather stations and control points are shown as markers. |
+| **Results** | Leaflet map of a distributed output (soil water content / pressure / temperature, snow, radiation, energy fluxes, ET, precipitation…) at a chosen time and soil layer. Every selected run is a map layer, selectable in the layers control (one visible at a time, common color scale). Clicking a cell shows its value for every run. Only the maps written by GEOtop (keyword with a value in the reference run's `geotop.inpts`) are listed, and the output interval of each map is taken from its keyword (`Output*Maps`). Weather stations and control points are shown as markers. |
 | **Weather_Forcings** | Forcings of the clicked weather station: precipitation / air temperature, short-wave radiation / relative humidity / cloud transmissivity, wind. Only the variables available in the station's MeteoFile are drawn. |
 | **Control Point Time Series** | Point outputs (e.g. snow depth, SWE) of the clicked control point for all selected runs, optional observations, a GOF table and the table of the runs' scalar parameters. |
 | **Control Point Time (soil profiles)** | One plot per soil layer (up to 4) of a soil-profile output (water content, ice, pressure, temperature) at the clicked control point, one line per run, zoom synchronized across plots. |
@@ -84,7 +84,7 @@ The app is configured by `dischma/geotop.shiny.inpts`, written with the **same k
 
 - weather stations: `MeteoStation*` keywords, `MeteoFile` and the `Header*` keywords (`HeaderIPrec`, `HeaderAirTemp`, `HeaderSWglobal`, `HeaderRH`, `HeaderWindVelocity`, …)
 - control points: `CoordinatePoint*` keywords, `PointOutputFile`, soil-profile files (`SoilLiqContentProfileFile`, `SoilIceContentProfileFile`, `SoilLiqWaterPressProfileFile`, `SoilTotWaterPressProfileFile`, `SoilAveragedTempProfileFile`)
-- maps: soil tensor files and 2D map files (`SoilTotWaterPressTensorFile`, `SWEMapFile`, `SnowDepthMapFile`, …)
+- maps: soil tensor files and 2D map files (`SoilTotWaterPressTensorFile`, `SWEMapFile`, `SnowDepthMapFile`, …) and their output intervals (`OutputSoilMaps`, `OutputSnowMaps`, `OutputSurfEBALMaps`, `OutputMeteoMaps`, …). The interval keyword of each map is given by `geotop_output_mapfile_timestep_keyword()` (exported by recent geotopbricks versions, otherwise defined in `global.R`); see `?geotopbricks::brickFromOutputSoil3DTensor` for the list of GEOtop output keywords.
 - discharge and basin: `DischargeFile`, `BasinOutputFile`
 - observations (optional): `PointObservationFile`, `DischargeObservationFile`
 
@@ -94,7 +94,8 @@ The app is configured by `dischma/geotop.shiny.inpts`, written with the **same k
 dischma/
 ├── global.R               # reads geotop.shiny.inpts and the reference run's geotop.inpts;
 │                          # variables, palettes, stations, control points; helpers
-│                          # (meteo_dygraph, gof_table, run_styles)
+│                          # (meteo_dygraph, gof_table, run_styles,
+│                          #  geotop_output_mapfile_timestep_keyword)
 ├── ui.R                   # shinydashboard layout: sidebar controls + result tabs
 ├── server.R               # reactives: map, marker clicks, time series, GOF tables
 ├── geotop.shiny.inpts     # app configuration (see above)
