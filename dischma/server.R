@@ -32,6 +32,11 @@ function(input, output, session) {
     layer  = 1                                                               ## displayed layer
   )
 
+  ## Server-side validation of the inputs. Shiny does not check that a value sent by the browser
+  ## is one of the choices offered in the user interface: only allowed values are used.
+  valid_wpaths  <- reactive(intersect(input$wpaths, wpaths))                       # secondary runs: only those of MaxVGEOtopWorkingPaths
+  valid_basemap <- reactive(if (isTRUE(input$basemap %in% basemaps)) input$basemap else basemaps[1])
+
   ## MeteoFile of the selected station: read once, shared by all meteo plots
   meteo_data <- reactive({
     level <- which(paste0("meteo_", meteo$MeteoStationCode) == sel$meteo)
@@ -64,7 +69,7 @@ function(input, output, session) {
     
     
     
-    outleaf <- leaflet() %>% addProviderTiles(input$basemap) %>% addScaleBar(position=scalebar_position)
+    outleaf <- leaflet() %>% addProviderTiles(valid_basemap()) %>% addScaleBar(position=scalebar_position)
     outleaf %>% fitBounds(west, south, east, north) 
     ##setView((east+west)/2,(north+south)/2,zoom=7)
     ##fitBounds(west, south, east, north) 
@@ -76,6 +81,7 @@ function(input, output, session) {
     #  if (is.null(input$variable)) {
     #    args <- variables[[variable_default]][[fun_name]]
     #  } else {
+    req(isTRUE(input$variable %in% names(variables)))            # only map variables of the menu
     args <- variables[[input$variable]][[fun_name]]
     #  }  
     
@@ -86,7 +92,7 @@ function(input, output, session) {
     args$zlayer.formatter <- "z%04d"
     print(args)
     ## rasters of the main run and of the selected secondary runs: one selectable map layer per run
-    runs_w <- c(wpath, input$wpaths) |> unique()
+    runs_w <- c(wpath, valid_wpaths()) |> unique()
     names(runs_w) <- basename(runs_w)
     main_run <- basename(wpath)
     rasters <- list()
@@ -100,7 +106,7 @@ function(input, output, session) {
     outvar <- if (main_run %in% names(rasters)) rasters[[main_run]] else if (add_outvar) rasters[[1]] else NULL
     
     ## control 
-    outleaf <- leafletProxy("map2") %>% addProviderTiles(input$basemap) 
+    outleaf <- leafletProxy("map2") %>% addProviderTiles(valid_basemap()) 
     north <- input$map2_bounds$north
     south <- input$map2_bounds$south
     east <-  input$map2_bounds$east
@@ -125,7 +131,9 @@ function(input, output, session) {
     if (args$one.layer==TRUE) { 
       input_layer <- 1 
     } else {
-      input_layer <- as.numeric(input$layer)
+      input_layer <- suppressWarnings(as.integer(input$layer))
+      if (length(input_layer) != 1 || is.na(input_layer) || input_layer < 1 ||
+          (add_outvar && input_layer > raster::nlayers(outvar))) input_layer <- 1   # only valid layer indices
     }  
     sel$raster <- if (add_outvar) outvar else NULL
     ## all run rasters, named as their map layers (used by map_click to show the values of every run)
@@ -340,9 +348,9 @@ function(input, output, session) {
     # > 
     #### INSERT HERE 
     #### ADD MULTI WPATH
-    wpaths_s <- c(input$wpaths,wpath) |> unique()
+    wpaths_s <- c(valid_wpaths(),wpath) |> unique()
     names(wpaths_s) <- basename(wpaths_s)
-    wpaths_s <- c(input$wpaths,wpath) |> unique()
+    wpaths_s <- c(valid_wpaths(),wpath) |> unique()
     
     ####print(maxwpaths)
     names(wpaths_s) <- basename(wpaths_s)
@@ -533,12 +541,13 @@ function(input, output, session) {
     level <- which(sprintf("check%03d", checkpoints$ID) == id)
     validate(need(length(level) == 1, "Control point not found"))
     clicked <- checkpoints[level, ]
+    req(isTRUE(input$variablechkp %in% names(variables_profile)))   # only soil-profile variables of the menu
     checkpoint_profile_key <- variables_profile[[input$variablechkp]]$variable
     ## only the first max_profile_layers selected layers (depth order) are plotted
-    layers_sel <- sort(as.integer(input$layerchkp))
+    layers_sel <- sort(intersect(suppressWarnings(as.integer(input$layerchkp)), as.integer(zlayers)))   # only valid layers
     layers <- head(layers_sel, max_profile_layers)
 
-    wpaths_s <- c(input$wpaths, wpath) |> unique()
+    wpaths_s <- c(valid_wpaths(), wpath) |> unique()
     names(wpaths_s) <- basename(wpaths_s)
     main_run <- basename(wpath)
 
@@ -615,7 +624,7 @@ function(input, output, session) {
     
     isolate({
       outleaf <- outleaf %>% fitBounds(west, south, east, north) 
-      outleaf <- outleaf %>% addProviderTiles(input$basemap) 
+      outleaf <- outleaf %>% addProviderTiles(valid_basemap()) 
       
       outleaf
       
@@ -645,7 +654,7 @@ function(input, output, session) {
   discharge_plot <- reactive({
     validate(need(length(input$discharge_variables) > 0, "Select at least one discharge variable"))
 
-    wpaths_s <- c(input$wpaths, wpath) |> unique()
+    wpaths_s <- c(valid_wpaths(), wpath) |> unique()
     names(wpaths_s) <- basename(wpaths_s)
     main_run <- basename(wpath)
 
