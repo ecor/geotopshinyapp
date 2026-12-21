@@ -16,12 +16,22 @@ The repository currently contains one case study, **`dischma/`** (Dischma catchm
 
 | Tab | Content |
 |---|---|
-| **Results** | Leaflet map of a distributed output (soil water content / pressure / temperature, snow, radiation, energy fluxes, ET, precipitation…) at a chosen time and soil layer. Every selected run is a map layer, selectable in the layers control (one visible at a time, common color scale). Clicking a cell shows its value for every run. Only the maps written by GEOtop (keyword with a value in the reference run's `geotop.inpts`) are listed, and the output interval of each map is taken from its keyword (`Output*Maps`). Weather stations and control points are shown as markers. |
+| **Results** | Leaflet map of a distributed output (soil water content / pressure / temperature, snow, radiation, energy fluxes, ET, precipitation…) at a chosen time and soil layer. Every run loaded on the map (see *Which runs are on the map* below) is a map layer, selectable in the layers control (one visible at a time, common color scale). Clicking a cell shows its value for every run loaded on the map; the run currently visible is in bold. Only the maps written by GEOtop (keyword with a value in the reference run's `geotop.inpts`) are listed, and the output interval of each map is taken from its keyword (`Output*Maps`). Weather stations and control points are shown as markers. |
 | **Weather_Forcings** | Forcings of the clicked weather station: precipitation / air temperature, short-wave radiation / relative humidity / cloud transmissivity, wind. Only the variables available in the station's MeteoFile are drawn. |
 | **Control Point Time Series** | Point outputs (e.g. snow depth, SWE) of the clicked control point for all selected runs, optional observations, a GOF table and the table of the runs' scalar parameters. |
 | **Control Point Time (soil profiles)** | One plot per soil layer (up to 4) of a soil-profile output (water content, ice, pressure, temperature) at the clicked control point, one line per run, zoom synchronized across plots. |
 | **Discharge Time Series** | Discharge at the outlet for all runs vs. observations, with a GOF table (N, NSE, KGE, PBIAS %, RMSE, MAE) including an *optimum* row (observations vs. themselves). |
 | **Basin Time Series** | Basin-averaged outputs (precipitation, evaporation, transpiration, mass-balance error…). |
+
+### Which runs are on the map
+
+The map (and the popup shown when clicking a cell) contains the **reference run** (`GEOtopWorkingPath`) and the **secondary runs currently selected** in the sidebar (*Secondary GEOtop Simulation*):
+
+- at start-up the selected secondary runs are those listed in `DefaultGEOtopWorkingPaths`;
+- adding or removing runs in the sidebar updates the map layers and the values shown in the popup;
+- the runs that can be selected are those listed in `MaxVGEOtopWorkingPaths`.
+
+The popup lists one value per run (reference first, marked *(reference)*); the run whose layer is visible on the map is in **bold**. If you switch layer in the layers control, the bold run is updated at the next click.
 
 **Run colors** are shared by the discharge and soil-profile plots: reference run green (thickest line), the two runs with the best discharge KGE blue and brown, observations black, all other runs in light colors. The legend shows each highlighted run's KGE and rank.
 
